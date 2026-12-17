@@ -1,0 +1,333 @@
+import { AppScrollView } from "scroll_view.slint";
+import { Theme } from "../theme.slint";
+import { BlockKind, PreviewBlock } from "../models.slint";
+
+export component MarkdownPreview inherits Rectangle {
+    in property <[PreviewBlock]> blocks: [];
+    callback toggle-checklist(int);
+    callback link-activated(string);
+    callback copy-code(string);
+
+    background: Theme.editor-bg;
+
+    preview-scroll := AppScrollView {
+        width: 100%;
+        height: 100%;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, preview-col.preferred-height);
+
+        preview-col := VerticalLayout {
+            width: preview-scroll.visible-width;
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-top: 20px;
+            padding-bottom: 32px;
+            spacing: 12px;
+            alignment: start;
+
+            for block in root.blocks : VerticalLayout {
+                if block.kind == BlockKind.heading1 : StyledText {
+                    text: block.styled;
+                    default-color: Theme.text-primary;
+                    default-font-size: Theme.editor-font-size + 10px;
+                    link-color: Theme.accent;
+                    selectable: true;
+                    link-clicked(url) => { root.link-activated(url); }
+                }
+
+                if block.kind == BlockKind.heading2 : StyledText {
+                    text: block.styled;
+                    default-color: Theme.text-primary;
+                    default-font-size: Theme.editor-font-size + 6px;
+                    link-color: Theme.accent;
+                    selectable: true;
+                    link-clicked(url) => { root.link-activated(url); }
+                }
+
+                if block.kind == BlockKind.heading3 : StyledText {
+                    text: block.styled;
+                    default-color: Theme.text-primary;
+                    default-font-size: Theme.editor-font-size + 3px;
+                    link-color: Theme.accent;
+                    selectable: true;
+                    link-clicked(url) => { root.link-activated(url); }
+                }
+
+                if block.kind == BlockKind.heading4 : StyledText {
+                    text: block.styled;
+                    default-color: Theme.text-secondary;
+                    default-font-size: Theme.editor-font-size + 1px;
+                    link-color: Theme.accent;
+                    selectable: true;
+                    link-clicked(url) => { root.link-activated(url); }
+                }
+
+                if block.kind == BlockKind.paragraph : StyledText {
+                    text: block.styled;
+                    default-color: Theme.text-primary;
+                    default-font-size: Theme.editor-font-size;
+                    link-color: Theme.accent;
+                    selectable: true;
+                    link-clicked(url) => { root.link-activated(url); }
+                }
+
+                if block.kind == BlockKind.bullet : HorizontalLayout {
+                    padding-left: block.indent * 20px;
+                    spacing: 10px;
+
+                    Text {
+                        text: "•";
+                        color: Theme.accent;
+                        font-size: Theme.editor-font-size + 2px;
+                        font-weight: 700;
+                        width: 14px;
+                    }
+
+                    StyledText {
+                        text: block.styled;
+                        default-color: Theme.text-primary;
+                        default-font-size: Theme.editor-font-size;
+                        link-color: Theme.accent;
+                        selectable: true;
+                        horizontal-stretch: 1;
+                        link-clicked(url) => { root.link-activated(url); }
+                    }
+                }
+
+                if block.kind == BlockKind.ordered : HorizontalLayout {
+                    padding-left: block.indent * 20px;
+                    spacing: 8px;
+
+                    Text {
+                        text: block.meta;
+                        color: Theme.accent;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.editor-font-size - 1px;
+                        font-weight: 600;
+                        min-width: 22px;
+                    }
+
+                    StyledText {
+                        text: block.styled;
+                        default-color: Theme.text-primary;
+                        default-font-size: Theme.editor-font-size;
+                        link-color: Theme.accent;
+                        selectable: true;
+                        horizontal-stretch: 1;
+                        link-clicked(url) => { root.link-activated(url); }
+                    }
+                }
+
+                if block.kind == BlockKind.checklist : HorizontalLayout {
+                    padding-left: block.indent * 20px;
+                    spacing: 10px;
+
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        border-radius: 3px;
+                        border-width: 1.5px;
+                        border-color: block.checked ? Theme.accent : Theme.text-muted;
+                        background: block.checked ? Theme.accent : (check-touch.has-hover ? Theme.hover-bg : transparent);
+
+                        if block.checked : Text {
+                            text: "✓";
+                            color: Theme.accent-text;
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        check-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-checklist(block.byte-offset); }
+                        }
+                    }
+
+                    StyledText {
+                        text: block.styled;
+                        default-color: block.checked ? Theme.text-muted : Theme.text-primary;
+                        default-font-size: Theme.editor-font-size;
+                        link-color: Theme.accent;
+                        selectable: true;
+                        horizontal-stretch: 1;
+                        link-clicked(url) => { root.link-activated(url); }
+                    }
+                }
+
+                if block.kind == BlockKind.quote : HorizontalLayout {
+                    spacing: 12px;
+
+                    Rectangle {
+                        width: 3px;
+                        border-radius: 1px;
+                        background: Theme.accent;
+                    }
+
+                    StyledText {
+                        text: block.styled;
+                        default-color: Theme.text-secondary;
+                        default-font-size: Theme.editor-font-size;
+                        link-color: Theme.accent;
+                        selectable: true;
+                        horizontal-stretch: 1;
+                        link-clicked(url) => { root.link-activated(url); }
+                    }
+                }
+
+                if block.kind == BlockKind.code : Rectangle {
+                    border-radius: Theme.radius-md;
+                    background: Theme.code-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 10px;
+                            padding-top: 5px;
+                            padding-bottom: 5px;
+                            height: 28px;
+
+                            Text {
+                                text: block.meta == "" ? "code" : block.meta;
+                                color: Theme.text-muted;
+                                font-family: Theme.font-mono;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+
+                            Rectangle {
+                                width: 48px;
+                                height: 18px;
+                                border-radius: Theme.radius-sm;
+                                background: copy-touch.has-hover ? Theme.hover-bg : Theme.elevated-bg;
+
+                                Text {
+                                    text: "Copy";
+                                    color: Theme.text-secondary;
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                copy-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.copy-code(block.raw-text); }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 1px;
+                            background: Theme.border;
+                        }
+
+                        VerticalLayout {
+                            padding: 12px;
+
+                            StyledText {
+                                text: block.styled;
+                                default-color: Theme.text-primary;
+                                default-font-family: Theme.font-mono;
+                                default-font-size: Theme.editor-font-size - 1px;
+                                selectable: true;
+                            }
+                        }
+                    }
+                }
+
+                if block.kind == BlockKind.table : Rectangle {
+                    border-radius: Theme.radius-md;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.elevated-bg;
+
+                    VerticalLayout {
+                        // Header Row
+                        if block.table-headers.length > 0 : Rectangle {
+                            background: Theme.code-bg;
+                            height: 30px;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+
+                                for hdr in block.table-headers : Text {
+                                    text: hdr;
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+
+                        for row[r-idx] in block.table-rows : Rectangle {
+                            height: 28px;
+                            background: mod(r-idx, 2) == 0 ? Theme.editor-bg : Theme.list-bg;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+
+                                for cell in row : Text {
+                                    text: cell;
+                                    color: Theme.text-secondary;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if block.kind == BlockKind.image : Rectangle {
+                    border-radius: Theme.radius-md;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.code-bg;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        if block.has-image : Image {
+                            source: block.image-data;
+                            max-height: 340px;
+                            image-fit: contain;
+                        }
+
+                        if !block.has-image : Text {
+                            text: "🖼 Image: " + block.raw-text;
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                        }
+
+                        if block.meta != "" : Text {
+                            text: block.meta;
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+
+                if block.kind == BlockKind.divider : Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+        }
+    }
+}

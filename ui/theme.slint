@@ -1,0 +1,138 @@
+export global Theme {
+    // 0 = Dark Charcoal, 1 = Clean Daylight, 2 = Midnight OLED, 3 = Solarized Dark, 4 = Titanium Slate
+    in-out property <int> palette-index: 1;
+    out property <bool> dark-mode: root.palette-index != 1;
+
+    out property <color> sidebar-bg:
+        root.palette-index == 1 ? #f4f5f7 :
+        root.palette-index == 2 ? #090b0e :
+        root.palette-index == 3 ? #00212b :
+        root.palette-index == 4 ? #1e2227 : #16181d;
+
+    out property <color> list-bg:
+        root.palette-index == 1 ? #ffffff :
+        root.palette-index == 2 ? #0f1217 :
+        root.palette-index == 3 ? #002b36 :
+        root.palette-index == 4 ? #23282e : #1c1f26;
+
+    out property <color> editor-bg:
+        root.palette-index == 1 ? #ffffff :
+        root.palette-index == 2 ? #141820 :
+        root.palette-index == 3 ? #073642 :
+        root.palette-index == 4 ? #282c34 : #21252d;
+
+    out property <color> elevated-bg:
+        root.palette-index == 1 ? #f1f3f5 :
+        root.palette-index == 2 ? #1c222d :
+        root.palette-index == 3 ? #0d4352 :
+        root.palette-index == 4 ? #323842 : #2a2f3a;
+
+    out property <color> hover-bg:
+        root.palette-index == 1 ? #f3f4f6 :
+        root.palette-index == 2 ? #181e28 :
+        root.palette-index == 3 ? #0a3d4a :
+        root.palette-index == 4 ? #2e343e : #262b35;
+
+    out property <color> selected-bg:
+        root.palette-index == 1 ? #f1f3f5 :
+        root.palette-index == 2 ? #1d2d47 :
+        root.palette-index == 3 ? #134e5e :
+        root.palette-index == 4 ? #334155 : #28344a;
+
+    out property <color> code-bg:
+        root.palette-index == 1 ? #f5f6f8 :
+        root.palette-index == 2 ? #0b0d12 :
+        root.palette-index == 3 ? #001e26 :
+        root.palette-index == 4 ? #1b1f24 : #171a20;
+
+    out property <color> border:
+        root.palette-index == 1 ? #e5e7eb :
+        root.palette-index == 2 ? #222936 :
+        root.palette-index == 3 ? #164b5a :
+        root.palette-index == 4 ? #3a404c : #2d323c;
+
+    out property <color> accent:
+        root.palette-index == 1 ? #086dd6 :
+        root.palette-index == 3 ? #2aa198 : #4c8bf5;
+
+    out property <color> accent-text: #ffffff;
+    out property <color> star-color: #f5b400;
+    out property <color> pin-badge: root.dark-mode ? #e3b341 : #b58105;
+    out property <color> danger: root.dark-mode ? #e5534b : #cf222e;
+    out property <color> success: root.dark-mode ? #3fb950 : #1a7f37;
+
+    out property <color> text-primary:
+        root.palette-index == 1 ? #1d1f21 :
+        root.palette-index == 3 ? #eee8d5 : #e6edf3;
+
+    out property <color> text-secondary:
+        root.palette-index == 1 ? #5e646c :
+        root.palette-index == 3 ? #93a1a1 : #9ba4b0;
+
+    out property <color> text-muted:
+        root.palette-index == 1 ? #8b929a :
+        root.palette-index == 3 ? #657b83 : #6b7380;
+
+    out property <color> tooltip-bg:
+        root.palette-index == 1 ? #ffffff :
+        root.palette-index == 2 ? #1a2130 :
+        root.palette-index == 3 ? #0a4150 :
+        root.palette-index == 4 ? #313844 : #272d38;
+
+    out property <color> tooltip-border:
+        root.palette-index == 1 ? #cbd5e1 :
+        root.palette-index == 2 ? #313c52 :
+        root.palette-index == 3 ? #1e6478 :
+        root.palette-index == 4 ? #4b5568 : #3f4859;
+
+    out property <color> tooltip-shadow: root.dark-mode ? #00000066 : #0f172a28;
+
+    out property <color> tooltip-text:
+        root.palette-index == 1 ? #111827 :
+        root.palette-index == 3 ? #fdf6e3 : #f0f6fc;
+
+    out property <color> tooltip-kbd-bg:
+        root.palette-index == 1 ? #f1f5f9 :
+        root.palette-index == 2 ? #101520 :
+        root.palette-index == 3 ? #002731 :
+        root.palette-index == 4 ? #222730 : #191d26;
+
+    out property <color> tooltip-kbd-border:
+        root.palette-index == 1 ? #d0d7de :
+        root.palette-index == 2 ? #283244 :
+        root.palette-index == 3 ? #154c5c :
+        root.palette-index == 4 ? #3d4554 : #343c4b;
+
+    out property <color> tooltip-kbd-text:
+        root.palette-index == 1 ? #475569 :
+        root.palette-index == 3 ? #93a1a1 : #9ba6b8;
+
+    out property <color> scrollbar-track:
+        root.palette-index == 1 ? #0f172a0a :
+        root.palette-index == 2 ? #ffffff0a :
+        root.palette-index == 3 ? #93a1a112 :
+        root.palette-index == 4 ? #ffffff0d : #ffffff0c;
+
+    out property <color> scrollbar-thumb:
+        root.palette-index == 1 ? #cbd5e1 :
+        root.palette-index == 2 ? #2c374c :
+        root.palette-index == 3 ? #1b5a6b :
+        root.palette-index == 4 ? #475060 : #3c4352;
+
+    out property <color> scrollbar-thumb-hover:
+        root.palette-index == 1 ? #94a3b8 :
+        root.palette-index == 2 ? #435370 :
+        root.palette-index == 3 ? #2aa198b0 :
+        root.palette-index == 4 ? #647084 : #566075;
+
+    out property <color> scrollbar-thumb-active:
+        root.palette-index == 1 ? #086dd6cc :
+        root.palette-index == 3 ? #2aa198 : #4c8bf5cc;
+
+    in-out property <int> font-size-px: 14;
+    out property <length> editor-font-size: root.font-size-px * 1px;
+    out property <length> radius-sm: 4px;
+    out property <length> radius-md: 6px;
+    out property <length> radius-lg: 8px;
+    out property <string> font-mono: "monospace";
+}

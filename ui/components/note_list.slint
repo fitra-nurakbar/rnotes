@@ -1,0 +1,1147 @@
+import { AppScrollView } from "scroll_view.slint";
+import { Theme } from "../theme.slint";
+import { Icons, Icon, IconButton, CircleIconButton } from "../icons.slint";
+import { NavSection, NoteItem, SortMode, NoteKind, TagItem } from "../models.slint";
+
+component SearchIncludePill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 26px;
+    horizontal-stretch: 1;
+    border-radius: 13px;
+    background: root.active
+        ? Theme.accent
+        : (touch.has-hover ? Theme.hover-bg : Theme.editor-bg);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+
+    Text {
+        text: root.label;
+        color: root.active ? Theme.accent-text : Theme.text-secondary;
+        font-size: 11px;
+        font-weight: root.active ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component BulkPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 22px;
+    border-radius: Theme.radius-sm;
+    background: root.active ? Theme.selected-bg : (touch.has-hover ? Theme.hover-bg : transparent);
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+
+        Text {
+            text: root.label;
+            color: root.danger ? Theme.danger : (root.active ? Theme.accent : Theme.text-muted);
+            font-size: 11px;
+            font-weight: root.active ? 600 : 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component NoteCard inherits Rectangle {
+    in property <NoteItem> item;
+    in property <bool> selected: false;
+    in property <bool> compact: false;
+    in property <bool> is-narrow: false;
+    in property <bool> show-preview: true;
+    in property <bool> show-date: true;
+    in property <bool> show-tags: true;
+    in property <bool> show-icon: true;
+    callback clicked(bool, bool); // (ctrl, shift)
+    callback ctx-action(string);
+
+    private property <bool> has-subtitle-row: !root.compact
+        && ((root.show-preview && root.item.preview != "") || root.show-date);
+    private property <bool> has-tags-row: !root.compact
+        && ((root.show-tags && root.item.tags.length > 0) || root.item.checklist-summary != "");
+
+    height: root.compact
+        ? 54px
+        : (20px
+            + ((root.is-narrow ? 36px : 19px))
+            + (root.has-subtitle-row ? 20px : 0px)
+            + (root.has-tags-row ? 24px : 0px));
+    clip: true;
+    background: (root.selected || root.item.multi-selected)
+        ? Theme.selected-bg
+        : (touch.has-hover ? Theme.hover-bg : transparent);
+
+    // Left blue active bar
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 3px;
+        height: parent.height;
+        background: (root.selected || root.item.multi-selected) ? Theme.accent : transparent;
+    }
+
+    // Inset hairline bottom divider
+    Rectangle {
+        x: 14px;
+        y: parent.height - 1px;
+        width: parent.width - 14px;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: root.item.pinned ? "Unpin Note" : "Pin to Top";
+                activated => { root.ctx-action("pin"); }
+            }
+            MenuItem {
+                title: root.item.starred ? "Remove Star" : "Star Note";
+                activated => { root.ctx-action("star"); }
+            }
+            MenuItem {
+                title: "Duplicate Note";
+                activated => { root.ctx-action("duplicate"); }
+            }
+            MenuSeparator {}
+            MenuItem {
+                title: root.item.locked ? "Unlock Editing" : "Prevent Editing (Lock)";
+                activated => { root.ctx-action("lock"); }
+            }
+            MenuItem {
+                title: root.item.protected ? "Remove Protection" : "Protect Note";
+                activated => { root.ctx-action("protect"); }
+            }
+            MenuItem {
+                title: root.item.archived ? "Unarchive" : "Archive Note";
+                activated => { root.ctx-action("archive"); }
+            }
+            MenuSeparator {}
+            MenuItem {
+                title: "Export Note (.md/.txt)";
+                activated => { root.ctx-action("export"); }
+            }
+            MenuItem {
+                title: root.item.trashed ? "Restore from Trash" : "Move to Trash";
+                activated => { root.ctx-action("trash"); }
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 12px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 10px;
+
+            // Left note-type icon
+            if root.show-icon : Rectangle {
+                width: 15px;
+
+                Icon {
+                    x: 0px;
+                    y: 3px;
+                    source: root.item.kind-badge != ""
+                        ? Icons.badge-icon(root.item.kind-badge)
+                        : Icons.notes;
+                    size: 14px;
+                    tint: (root.selected || root.item.kind-badge == "")
+                        ? Theme.accent
+                        : Theme.text-secondary;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                alignment: start;
+
+                // Title + status badges
+                HorizontalLayout {
+                    spacing: 5px;
+                    height: (root.is-narrow && !root.compact) ? 36px : 19px;
+
+                    Text {
+                        text: root.item.title == "" ? "Untitled" : root.item.title;
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 700;
+                        vertical-alignment: (root.is-narrow && !root.compact) ? top : center;
+                        wrap: (root.is-narrow && !root.compact) ? word-wrap : no-wrap;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    if root.item.protected : Rectangle {
+                        width: 13px;
+                        Icon {
+                            source: Icons.shield;
+                            size: 12px;
+                            tint: Theme.accent;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+
+                    if root.item.locked : Rectangle {
+                        width: 13px;
+                        Icon {
+                            source: Icons.lock;
+                            size: 12px;
+                            tint: Theme.text-muted;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+
+                    if root.item.starred : Rectangle {
+                        width: 13px;
+                        Icon {
+                            source: Icons.star-filled;
+                            size: 12px;
+                            tint: Theme.star-color;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+
+                    if root.item.pinned : Rectangle {
+                        width: 13px;
+                        Icon {
+                            source: Icons.pin-filled;
+                            size: 12px;
+                            tint: Theme.pin-badge;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+
+                // Subtitle / Preview + timestamp
+                if root.has-subtitle-row : HorizontalLayout {
+                    height: 16px;
+                    spacing: 8px;
+
+                    if root.show-preview && root.item.preview != "" : Text {
+                        text: root.item.preview;
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+
+                    if !(root.show-preview && root.item.preview != "") && root.show-date : Text {
+                        text: root.item.updated-label;
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+
+                    if root.show-preview && root.item.preview != "" && root.show-date && !root.is-narrow : Text {
+                        text: root.item.updated-label;
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // Rounded `# tag` chip pills + checklist progress
+                if root.has-tags-row : HorizontalLayout {
+                    height: 20px;
+                    spacing: 5px;
+
+                    if root.show-tags : HorizontalLayout {
+                        spacing: 5px;
+
+                        for t in root.item.tags : Rectangle {
+                            height: 20px;
+                            border-radius: Theme.radius-sm;
+                            background: root.selected ? Theme.editor-bg : Theme.elevated-bg;
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+
+                                Text {
+                                    text: "# " + t;
+                                    color: Theme.text-secondary;
+                                    font-size: 10px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.item.checklist-summary != "" : HorizontalLayout {
+                        spacing: 3px;
+                        Rectangle {
+                            width: 11px;
+                            Icon {
+                                source: Icons.tasks;
+                                size: 11px;
+                                tint: Theme.accent;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+                        Text {
+                            text: root.item.checklist-summary;
+                            color: Theme.accent;
+                            font-size: 10px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(ev) => {
+                if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left {
+                    root.clicked(ev.modifiers.control, ev.modifiers.shift);
+                }
+            }
+        }
+    }
+}
+
+export component NoteList inherits Rectangle {
+    in property <NavSection> active-section: NavSection.all;
+    in property <string> active-tag-icon: "";
+    in property <bool> active-tag-has-children: false;
+    in property <bool> is-search-active: false;
+    in property <string> section-title: "Notes";
+    in property <[NoteItem]> notes: [];
+    in property <string> selected-note-id: "";
+    in property <int> multi-count: 0;
+    in-out property <string> search-query: "";
+    in property <bool> is-trash-view: false;
+    in property <bool> is-tag-view: false;
+    in property <SortMode> sort-mode: SortMode.updated;
+    in property <bool> sort-ascending: false;
+    in property <bool> compact-list: false;
+    in property <bool> show-note-preview: true;
+    in property <bool> show-note-date: true;
+    in property <bool> show-note-tags: true;
+    in property <bool> show-note-icon: true;
+    in property <bool> prefs-open: false;
+    in property <[TagItem]> all-tags: [];
+    in property <[string]> search-filter-tags: [];
+    in property <bool> search-titles-only: false;
+    in property <bool> search-include-protected: true;
+    in property <bool> search-include-archived: false;
+    in property <bool> search-include-trashed: false;
+    in property <int> active-search-filter-count: 0;
+    in property <length> custom-width: 310px;
+
+    out property <length> list-content-height: note-list-scroll.content-height;
+    out property <length> list-visible-height: note-list-scroll.visible-height;
+    out property <length> list-scroll-y: note-list-scroll.content-y;
+
+    property <bool> renaming-tag: false;
+    property <string> rename-draft: "";
+    property <bool> show-search-filters: false;
+    property <bool> show-filter-tag-picker: false;
+    property <string> filter-tag-draft: "";
+    property <bool> show-bulk-tag: false;
+    property <string> bulk-tag-draft: "";
+
+    callback select-note(string, bool, bool);
+    callback note-context-action(string, string);
+    callback bulk-action(string);
+    callback bulk-tag-action(string, bool);
+    callback create-default-note();
+    callback create-note-of-kind(NoteKind);
+    callback search-edited(string);
+    callback toggle-prefs-menu(length);
+    callback toggle-search-titles-only();
+    callback toggle-search-include-protected();
+    callback toggle-search-include-archived();
+    callback toggle-search-include-trashed();
+    callback add-search-filter-tag(string);
+    callback remove-search-filter-tag(string);
+    callback clear-search-tag-filters();
+    callback clear-all-search-filters();
+    callback request-empty-trash();
+    callback rename-active-tag(string);
+
+    public function focus-search() {
+        search-input.focus();
+    }
+
+    pure function section-icon() -> image {
+        if root.is-search-active { return Icons.search; }
+        if root.active-section == NavSection.pinned { return Icons.pin; }
+        if root.active-section == NavSection.starred { return Icons.star-filled; }
+        if root.active-section == NavSection.archived { return Icons.archive; }
+        if root.active-section == NavSection.untagged { return Icons.untagged; }
+        if root.active-section == NavSection.trash { return Icons.trash; }
+        if root.active-section == NavSection.tag {
+            return Icons.tag-icon(root.active-tag-icon, root.active-tag-has-children);
+        }
+        if root.active-section == NavSection.smart-view { return Icons.smart-view; }
+        return Icons.notes;
+    }
+
+    width: root.custom-width;
+    background: Theme.list-bg;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        clip: true;
+
+        VerticalLayout {
+        // Header bar (Section icon + Title + Circular Sort/Create buttons)
+        HorizontalLayout {
+            padding-left: root.width < 200px ? 10px : 14px;
+            padding-right: root.width < 200px ? 8px : 12px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: root.width < 200px ? 6px : 8px;
+            height: 48px;
+
+            if !root.renaming-tag : Rectangle {
+                width: 16px;
+                Icon {
+                    source: root.section-icon();
+                    size: 15px;
+                    tint: root.active-section == NavSection.starred
+                        ? Theme.star-color
+                        : (root.active-section == NavSection.all ? Theme.accent : Theme.text-secondary);
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+
+            if !root.renaming-tag : Text {
+                text: root.section-title;
+                color: Theme.text-primary;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            if root.renaming-tag && root.is-tag-view : Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: Theme.radius-md;
+                background: Theme.elevated-bg;
+                border-width: 1px;
+                border-color: Theme.accent;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+
+                    TextInput {
+                        text <=> root.rename-draft;
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accepted => {
+                            root.renaming-tag = false;
+                            root.rename-active-tag(self.text);
+                        }
+                    }
+                }
+            }
+
+            if root.is-tag-view : CircleIconButton {
+                icon: root.renaming-tag ? Icons.check : Icons.edit;
+                btn-size: 30px;
+                icon-size: 13px;
+                active: root.renaming-tag;
+                tooltip: root.renaming-tag ? "Save tag name" : "Rename tag";
+                clicked => {
+                    if root.renaming-tag {
+                        root.renaming-tag = false;
+                        root.rename-active-tag(root.rename-draft);
+                    } else {
+                        root.rename-draft = root.section-title;
+                        root.renaming-tag = true;
+                    }
+                }
+            }
+
+            if root.is-trash-view && root.notes.length > 0 : Rectangle {
+                width: 74px;
+                height: 30px;
+                border-radius: 15px;
+                background: empty-touch.has-hover ? Theme.hover-bg : transparent;
+                border-width: 1px;
+                border-color: Theme.danger;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+
+                    Rectangle {
+                        width: 12px;
+                        Icon {
+                            source: Icons.trash;
+                            size: 12px;
+                            tint: Theme.danger;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+
+                    Text {
+                        text: "Empty";
+                        color: Theme.danger;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+
+                empty-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.request-empty-trash(); }
+                }
+            }
+
+            if !root.is-trash-view && root.width >= 155px : prefs-btn := CircleIconButton {
+                icon: Icons.sliders;
+                btn-size: root.width < 190px ? 28px : 32px;
+                icon-size: root.width < 190px ? 13px : 14px;
+                active: root.prefs-open;
+                tooltip: "Sort & preferences";
+                clicked => {
+                    root.show-search-filters = false;
+                    root.show-filter-tag-picker = false;
+                    root.toggle-prefs-menu(prefs-btn.absolute-position.x);
+                }
+            }
+
+            if !root.is-trash-view : ContextMenuArea {
+                width: root.width < 190px ? 28px : 32px;
+                height: root.width < 190px ? 28px : 32px;
+                Menu {
+                    MenuItem { title: "New Markdown Note"; activated => { root.create-note-of-kind(NoteKind.markdown); } }
+                    MenuItem { title: "New Plain Text Note"; activated => { root.create-note-of-kind(NoteKind.plain); } }
+                    MenuItem { title: "New Super Note"; activated => { root.create-note-of-kind(NoteKind.super-doc); } }
+                    MenuItem { title: "New Task List"; activated => { root.create-note-of-kind(NoteKind.tasks); } }
+                    MenuItem { title: "New Code Note"; activated => { root.create-note-of-kind(NoteKind.code); } }
+                    MenuItem { title: "New Authenticator"; activated => { root.create-note-of-kind(NoteKind.authenticator); } }
+                    MenuItem { title: "New Spreadsheet"; activated => { root.create-note-of-kind(NoteKind.spreadsheet); } }
+                }
+
+                CircleIconButton {
+                    icon: Icons.plus;
+                    btn-size: root.width < 190px ? 28px : 32px;
+                    icon-size: root.width < 190px ? 14px : 16px;
+                    primary: true;
+                    tooltip: "New note";
+                    tooltip-shortcut: "Ctrl+N";
+                    clicked => {
+                        root.create-default-note();
+                    }
+                }
+            }
+        }
+
+        // Bulk Multi-Select Bar
+        if root.multi-count > 1 : VerticalLayout {
+            Rectangle {
+                height: 30px;
+                background: Theme.selected-bg;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 10px;
+                    spacing: 4px;
+
+                    Text {
+                        text: root.multi-count + " selected";
+                        color: Theme.accent;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+
+                    BulkPill { label: "#Tag"; active: root.show-bulk-tag; clicked => { root.show-bulk-tag = !root.show-bulk-tag; } }
+                    BulkPill { label: "Pin"; clicked => { root.bulk-action("pin"); } }
+                    BulkPill { label: "Archive"; clicked => { root.bulk-action("archive"); } }
+                    BulkPill { label: "Zip"; clicked => { root.bulk-action("export-zip"); } }
+                    BulkPill { label: "Trash"; danger: true; clicked => { root.bulk-action("trash"); } }
+                    BulkPill { label: "Clear"; clicked => { root.show-bulk-tag = false; root.bulk-action("clear"); } }
+                }
+            }
+
+            if root.show-bulk-tag : Rectangle {
+                height: 30px;
+                background: Theme.elevated-bg;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 4px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 22px;
+                        y: 4px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.code-bg;
+                        border-width: 1px;
+                        border-color: Theme.accent;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            TextInput {
+                                text <=> root.bulk-tag-draft;
+                                color: Theme.text-primary;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                single-line: true;
+                                accepted => {
+                                    if self.text != "" {
+                                        root.bulk-tag-action(self.text, false);
+                                        root.bulk-tag-draft = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    BulkPill {
+                        label: "+Add";
+                        active: true;
+                        clicked => {
+                            if root.bulk-tag-draft != "" {
+                                root.bulk-tag-action(root.bulk-tag-draft, false);
+                                root.bulk-tag-draft = "";
+                            }
+                        }
+                    }
+
+                    BulkPill {
+                        label: "-Rm";
+                        clicked => {
+                            if root.bulk-tag-draft != "" {
+                                root.bulk-tag-action(root.bulk-tag-draft, true);
+                                root.bulk-tag-draft = "";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Standard Notes Rounded Search Pill with Embedded Display Filter Icon
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-bottom: 10px;
+            height: 44px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 34px;
+                border-radius: 17px;
+                background: Theme.editor-bg;
+                border-width: 1px;
+                border-color: search-input.has-focus ? Theme.accent : Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 14px;
+                        Icon {
+                            source: Icons.search;
+                            size: 14px;
+                            tint: Theme.text-muted;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+
+                        if root.search-query == "" : Text {
+                            text: "Search...";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+
+                        search-input := TextInput {
+                            width: 100%;
+                            height: 100%;
+                            text <=> root.search-query;
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            edited => { root.search-edited(self.text); }
+                        }
+                    }
+
+                    if root.search-query != "" : Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        y: 7px;
+                        border-radius: 10px;
+                        background: clear-touch.has-hover ? Theme.hover-bg : transparent;
+
+                        Icon {
+                            source: Icons.close;
+                            size: 12px;
+                            tint: Theme.text-secondary;
+                            x: 4px;
+                            y: 4px;
+                        }
+
+                        clear-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.search-query = "";
+                                root.search-edited("");
+                            }
+                        }
+                    }
+
+                    if root.width >= 175px : IconButton {
+                        y: 4px;
+                        icon: Icons.sliders;
+                        btn-size: 24px;
+                        icon-size: 13px;
+                        active: root.show-search-filters || root.active-search-filter-count > 0;
+                        badge: root.active-search-filter-count > 0 ? "" + root.active-search-filter-count : "";
+                        tooltip: "Search filters";
+                        clicked => {
+                            root.show-search-filters = !root.show-search-filters;
+                            root.show-filter-tag-picker = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Inline Standard Notes Search Filters Panel (kept mounted for `search-filters-panel.preferred-height`)
+        search-filters-panel := Rectangle {
+            visible: root.show-search-filters;
+            height: root.show-search-filters ? filters-col.preferred-height : 0px;
+            clip: true;
+            background: Theme.list-bg;
+
+            filters-col := VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 2px;
+                padding-bottom: 10px;
+                spacing: 8px;
+
+                // Row 1: Search titles only + Clear all filters
+                HorizontalLayout {
+                    height: 22px;
+                    spacing: 6px;
+
+                    Rectangle {
+                        height: 20px;
+                        horizontal-stretch: 0;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+
+                            Rectangle {
+                                width: 15px;
+                                height: 15px;
+                                y: 2.5px;
+                                border-radius: 3px;
+                                background: root.search-titles-only ? Theme.accent : Theme.editor-bg;
+                                border-width: 1px;
+                                border-color: root.search-titles-only ? Theme.accent : Theme.border;
+
+                                if root.search-titles-only : Icon {
+                                    source: Icons.check;
+                                    size: 11px;
+                                    tint: #ffffff;
+                                    x: 2px;
+                                    y: 2px;
+                                }
+                            }
+
+                            Text {
+                                text: "Search titles only";
+                                color: Theme.text-primary;
+                                font-size: 11.5px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-search-titles-only(); }
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    Rectangle {
+                        height: 20px;
+                        horizontal-stretch: 0;
+                        border-radius: Theme.radius-sm;
+                        background: clr-all-t.has-hover ? Theme.hover-bg : transparent;
+
+                        HorizontalLayout {
+                            padding-left: 5px;
+                            padding-right: 5px;
+
+                            Text {
+                                text: "Clear all filters";
+                                color: Theme.accent;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        clr-all-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.show-filter-tag-picker = false;
+                                root.filter-tag-draft = "";
+                                root.clear-all-search-filters();
+                            }
+                        }
+                    }
+                }
+
+                // Row 2: Include pills
+                VerticalLayout {
+                    spacing: 4px;
+
+                    Text {
+                        text: "Include";
+                        color: Theme.text-muted;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+
+                        SearchIncludePill {
+                            label: "Protected";
+                            active: root.search-include-protected;
+                            clicked => { root.toggle-search-include-protected(); }
+                        }
+                        SearchIncludePill {
+                            label: "Archived";
+                            active: root.search-include-archived;
+                            clicked => { root.toggle-search-include-archived(); }
+                        }
+                        SearchIncludePill {
+                            label: "Trashed";
+                            active: root.search-include-trashed;
+                            clicked => { root.toggle-search-include-trashed(); }
+                        }
+                    }
+                }
+
+                // Row 3: Filter by tag
+                VerticalLayout {
+                    spacing: 4px;
+
+                    HorizontalLayout {
+                        height: 16px;
+
+                        Text {
+                            text: "Filter by tag";
+                            color: Theme.text-muted;
+                            font-size: 10.5px;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+
+                        if root.search-filter-tags.length > 0 : Rectangle {
+                            horizontal-stretch: 0;
+                            border-radius: Theme.radius-sm;
+                            background: clr-tag-t.has-hover ? Theme.hover-bg : transparent;
+
+                            HorizontalLayout {
+                                padding-left: 4px;
+                                padding-right: 4px;
+
+                                Text {
+                                    text: "Clear tag filters";
+                                    color: Theme.accent;
+                                    font-size: 10.5px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            clr-tag-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.show-filter-tag-picker = false;
+                                    root.clear-search-tag-filters();
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 5px;
+                        height: 24px;
+
+                        for ft in root.search-filter-tags : Rectangle {
+                            height: 22px;
+                            y: 1px;
+                            horizontal-stretch: 0;
+                            border-radius: Theme.radius-sm;
+                            background: Theme.elevated-bg;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 4px;
+                                spacing: 4px;
+
+                                Text {
+                                    text: "# " + ft;
+                                    color: Theme.text-primary;
+                                    font-size: 11px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 13px;
+                                    height: 13px;
+                                    y: 4px;
+                                    border-radius: 3px;
+                                    background: rm-ft.has-hover ? Theme.hover-bg : transparent;
+
+                                    Icon {
+                                        source: Icons.close;
+                                        size: 9px;
+                                        tint: rm-ft.has-hover ? Theme.danger : Theme.text-muted;
+                                        x: 2px;
+                                        y: 2px;
+                                    }
+
+                                    rm-ft := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.remove-search-filter-tag(ft); }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 22px;
+                            y: 1px;
+                            border-radius: Theme.radius-sm;
+                            background: add-tag-t.has-hover || root.show-filter-tag-picker
+                                ? Theme.hover-bg
+                                : transparent;
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+
+                                Text {
+                                    text: "Add tag...";
+                                    color: root.show-filter-tag-picker ? Theme.accent : Theme.text-muted;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            add-tag-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.show-filter-tag-picker = !root.show-filter-tag-picker; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border; }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            Rectangle {
+                visible: root.notes.length == 0;
+                width: 100%;
+                height: 100%;
+
+                Text {
+                    text: root.search-query != "" || root.active-search-filter-count > 0
+                        ? "No items"
+                        : "No notes in this view";
+                    color: Theme.text-muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            note-list-scroll := AppScrollView {
+                visible: root.notes.length > 0;
+                width: 100%;
+                height: 100%;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, note-list-col.preferred-height);
+
+                note-list-col := VerticalLayout {
+                    width: note-list-scroll.visible-width;
+                    alignment: start;
+
+                    for note in root.notes : NoteCard {
+                        item: note;
+                        compact: root.compact-list;
+                        is-narrow: root.custom-width < 230px;
+                        show-preview: root.show-note-preview;
+                        show-date: root.show-note-date;
+                        show-tags: root.show-note-tags;
+                        show-icon: root.show-note-icon;
+                        selected: note.id == root.selected-note-id;
+                        clicked(ctrl, shift) => { root.select-note(note.id, ctrl, shift); }
+                        ctx-action(act) => { root.note-context-action(note.id, act); }
+                    }
+                }
+            }
+        }
+        }
+    }
+
+    // Floating Tag Picker Dropdown inside Search Filters
+    if root.show-search-filters && root.show-filter-tag-picker : TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => { root.show-filter-tag-picker = false; }
+    }
+
+    if root.show-search-filters && root.show-filter-tag-picker : Rectangle {
+        x: 12px;
+        y: 94px + search-filters-panel.preferred-height;
+        width: max(180px, parent.width - 24px);
+        height: min(210px, max(44px, picker-col.preferred-height));
+        border-radius: Theme.radius-lg;
+        background: Theme.editor-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: #00000030;
+        clip: true;
+
+        TouchArea {
+            width: 100%;
+            height: 100%;
+        }
+
+        picker-scroll := AppScrollView {
+            width: 100%;
+            height: 100%;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, picker-col.preferred-height);
+
+            picker-col := VerticalLayout {
+                width: picker-scroll.visible-width;
+                padding: 4px;
+                spacing: 2px;
+                alignment: start;
+
+                if root.all-tags.length == 0 : Text {
+                    height: 32px;
+                    text: "No tags available";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                for tg in root.all-tags : Rectangle {
+                    height: 28px;
+                    border-radius: Theme.radius-sm;
+                    background: tg-pick-t.has-hover ? Theme.hover-bg : transparent;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 8px;
+
+                        Rectangle {
+                            width: 14px;
+                            Icon {
+                                source: Icons.tag-icon(tg.icon, tg.has-children);
+                                size: 13px;
+                                tint: Theme.text-secondary;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+
+                        Text {
+                            text: tg.full-name;
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+
+                        Text {
+                            text: tg.count;
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    tg-pick-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.show-filter-tag-picker = false;
+                            root.add-search-filter-tag(tg.full-name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

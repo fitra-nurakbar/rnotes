@@ -1,0 +1,711 @@
+import { AppScrollView } from "scroll_view.slint";
+import { Theme } from "../theme.slint";
+import { Icons, Icon, IconButton, TooltipState } from "../icons.slint";
+import { NavSection, TagItem, SmartViewItem } from "../models.slint";
+
+component NavRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <int> count: 0;
+    in property <int> indent-level: 0;
+    in property <bool> rail-mode: false;
+    in property <bool> active: false;
+    in property <bool> deletable: false;
+    in property <bool> has-options: false;
+    in property <bool> options-open: false;
+    in property <bool> is-favorite: false;
+    in property <bool> has-expander: false;
+    in property <bool> expanded: true;
+    in property <bool> use-custom-tint: false;
+    in property <color> icon-tint: Theme.text-secondary;
+    private property <int> tooltip-token: 0;
+    callback clicked();
+    callback toggle-expand();
+    callback delete-clicked();
+    callback options-clicked(length);
+
+    private property <bool> hovered-any:
+        row-touch.has-hover || exp-touch.has-hover || opt-touch.has-hover || del-touch.has-hover;
+
+    height: 28px;
+    border-radius: 6px;
+    clip: true;
+    background: root.rail-mode
+        ? ((root.active || root.options-open)
+            ? Theme.editor-bg
+            : (row-touch.has-hover ? Theme.hover-bg : transparent))
+        : ((root.active || root.options-open)
+            ? Theme.selected-bg
+            : (root.hovered-any ? Theme.hover-bg : transparent));
+    border-width: (root.rail-mode && (root.active || root.options-open)) ? 1px : 0px;
+    border-color: Theme.border;
+
+    row-touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if self.has-hover && !self.pressed && root.rail-mode && root.label != "" {
+                root.tooltip-token = TooltipState.show(
+                    root.label,
+                    "",
+                    self.absolute-position.x,
+                    self.absolute-position.y,
+                    self.width,
+                    self.height,
+                    1
+                );
+            } else {
+                TooltipState.hide-token(root.tooltip-token);
+            }
+        }
+        changed pressed => {
+            if self.pressed { TooltipState.hide(); }
+        }
+        clicked => {
+            TooltipState.hide();
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: root.rail-mode ? 7.5px : (8px + (root.indent-level * 13px));
+        padding-right: root.rail-mode ? 0px : 6px;
+        spacing: root.rail-mode ? 0px : 5px;
+
+        Rectangle {
+            visible: root.has-expander && !root.rail-mode;
+            width: (root.has-expander && !root.rail-mode) ? 16px : 0px;
+            height: 16px;
+            y: 6px;
+            clip: true;
+            border-radius: 3px;
+            background: exp-touch.has-hover ? Theme.elevated-bg : transparent;
+
+            Icon {
+                source: root.expanded ? Icons.chevron-down : Icons.chevron-right;
+                size: 12px;
+                tint: Theme.text-muted;
+                x: 2px;
+                y: 2px;
+            }
+
+            exp-touch := TouchArea {
+                enabled: root.has-expander && !root.rail-mode;
+                mouse-cursor: pointer;
+                clicked => { root.toggle-expand(); }
+            }
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: root.rail-mode ? 0px : 7px;
+
+            Rectangle {
+                width: 15px;
+                Icon {
+                    source: root.icon;
+                    size: 15px;
+                    tint: root.use-custom-tint
+                        ? root.icon-tint
+                        : (root.active ? Theme.accent : Theme.text-secondary);
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+
+            if !root.rail-mode : Text {
+                text: root.label;
+                color: Theme.text-primary;
+                font-size: 12px;
+                font-weight: root.active ? 600 : 400;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            if !root.rail-mode && root.is-favorite : Rectangle {
+                width: 11px;
+                Icon {
+                    source: Icons.star-filled;
+                    size: 11px;
+                    tint: Theme.star-color;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+        }
+
+        Rectangle {
+            visible: !root.rail-mode && root.has-options && (root.active || root.options-open);
+            width: (!root.rail-mode && root.has-options && (root.active || root.options-open)) ? 20px : 0px;
+            height: 18px;
+            y: 5px;
+            clip: true;
+            border-radius: Theme.radius-sm;
+            background: (opt-touch.has-hover || root.options-open) ? Theme.elevated-bg : transparent;
+
+            Icon {
+                source: Icons.more-horizontal;
+                size: 13px;
+                tint: (opt-touch.has-hover || root.options-open) ? Theme.accent : Theme.text-secondary;
+                x: 3.5px;
+                y: 2.5px;
+            }
+
+            opt-touch := TouchArea {
+                enabled: !root.rail-mode && root.has-options && (root.active || root.options-open);
+                mouse-cursor: pointer;
+                clicked => {
+                    TooltipState.hide();
+                    root.options-clicked(root.absolute-position.y);
+                }
+            }
+        }
+
+        if !root.rail-mode : Text {
+            text: root.count;
+            color: root.active ? Theme.text-secondary : Theme.text-muted;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            visible: !root.rail-mode && root.deletable;
+            width: (!root.rail-mode && root.deletable) ? 16px : 0px;
+            height: 16px;
+            y: 6px;
+            clip: true;
+            border-radius: Theme.radius-sm;
+            opacity: (root.hovered-any || root.active) ? 1.0 : 0.0;
+            background: del-touch.has-hover ? Theme.elevated-bg : transparent;
+
+            Icon {
+                source: Icons.close;
+                size: 11px;
+                tint: del-touch.has-hover ? Theme.danger : Theme.text-muted;
+                x: 2.5px;
+                y: 2.5px;
+            }
+
+            del-touch := TouchArea {
+                enabled: !root.rail-mode && root.deletable;
+                mouse-cursor: pointer;
+                clicked => { root.delete-clicked(); }
+            }
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <NavSection> active-section: NavSection.all;
+    in property <string> active-tag-id: "";
+    in property <string> active-smart-view-id: "";
+    in property <int> all-count: 0;
+    in property <int> pinned-count: 0;
+    in property <int> starred-count: 0;
+    in property <int> archived-count: 0;
+    in property <int> untagged-count: 0;
+    in property <int> trash-count: 0;
+    in property <[TagItem]> tags: [];
+    in property <[SmartViewItem]> smart-views: [];
+    in property <string> active-tag-menu-name: "";
+    in property <length> custom-width: 216px;
+    in property <bool> collapsed: false;
+    in-out property <string> tag-filter-query: "";
+
+    property <bool> is-rail: root.width <= 62px;
+    property <int> search-rail-tip-token: 0;
+    property <bool> adding-tag: false;
+    property <string> subtag-parent: "";
+    property <string> new-tag-draft: "";
+    property <bool> adding-sv: false;
+    property <string> sv-name-draft: "";
+    property <string> sv-dsl-draft: "";
+
+    callback select-section(NavSection);
+    callback select-tag(string);
+    callback toggle-tag-expand(string, bool);
+    callback create-empty-tag(string);
+    callback request-delete-tag(string);
+    callback open-tag-options(TagItem, length);
+    callback select-smart-view(string);
+    callback create-smart-view(string, string);
+    callback delete-smart-view(string);
+    callback tag-filter-edited(string);
+    callback collapse-sidebar();
+    callback expand-sidebar();
+
+    public function focus-tag-search() {
+        tag-search-in.focus();
+    }
+
+    public function start-add-tag(parent-tag: string) {
+        if root.collapsed {
+            root.expand-sidebar();
+        }
+        root.subtag-parent = parent-tag;
+        root.new-tag-draft = "";
+        root.adding-tag = true;
+        inline-tag-in.focus();
+    }
+
+    public function cancel-add-tag() {
+        root.adding-tag = false;
+        root.new-tag-draft = "";
+        root.subtag-parent = "";
+    }
+
+    function commit-inline-tag() {
+        if !root.adding-tag {
+            return;
+        }
+        let raw = root.new-tag-draft;
+        let par = root.subtag-parent;
+        root.adding-tag = false;
+        root.new-tag-draft = "";
+        root.subtag-parent = "";
+        if raw != "" {
+            root.create-empty-tag(par != "" ? (par + "/" + raw) : raw);
+        }
+    }
+
+    width: root.custom-width;
+    background: Theme.sidebar-bg;
+    clip: true;
+
+    // ==================== UNIFIED ANIMATED SIDEBAR (smooth rail <-> expanded) ====================
+    VerticalLayout {
+        padding-top: 10px;
+        padding-bottom: 8px;
+        padding-left: root.is-rail ? 7px : 10px;
+        padding-right: root.is-rail ? 7px : 10px;
+        spacing: 10px;
+
+        // Top Search Tags Pill (compresses smoothly into circular search trigger in rail mode)
+        Rectangle {
+            height: 30px;
+            border-radius: 15px;
+            clip: true;
+            background: (root.is-rail && rail-search-t.has-hover) ? Theme.hover-bg : Theme.editor-bg;
+            border-width: 1px;
+            border-color: (!root.is-rail && tag-search-in.has-focus) ? Theme.accent : Theme.border;
+
+            HorizontalLayout {
+                padding-left: root.is-rail ? 8.5px : 10px;
+                padding-right: root.is-rail ? 0px : 8px;
+                spacing: root.is-rail ? 0px : 6px;
+
+                Rectangle {
+                    width: 13px;
+                    Icon {
+                        source: Icons.search;
+                        size: 13px;
+                        tint: Theme.text-muted;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+
+                Rectangle {
+                    visible: !root.is-rail;
+                    horizontal-stretch: root.is-rail ? 0 : 1;
+                    max-width: root.is-rail ? 0px : 1000px;
+                    clip: true;
+
+                    if root.tag-filter-query == "" : Text {
+                        text: "Search tags...";
+                        color: Theme.text-muted;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        width: 100%;
+                        height: 100%;
+                    }
+
+                    tag-search-in := TextInput {
+                        width: 100%;
+                        height: 100%;
+                        text <=> root.tag-filter-query;
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        edited => { root.tag-filter-edited(self.text); }
+                    }
+                }
+
+                if !root.is-rail && root.tag-filter-query != "" : Rectangle {
+                    width: 16px;
+                    height: 16px;
+                    y: 7px;
+                    border-radius: 8px;
+                    background: tag-clear-t.has-hover ? Theme.hover-bg : transparent;
+
+                    Icon {
+                        source: Icons.close;
+                        size: 11px;
+                        tint: Theme.text-secondary;
+                        x: 2.5px;
+                        y: 2.5px;
+                    }
+
+                    tag-clear-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.tag-filter-query = "";
+                            root.tag-filter-edited("");
+                        }
+                    }
+                }
+            }
+
+            rail-search-t := TouchArea {
+                enabled: root.is-rail;
+                mouse-cursor: pointer;
+                changed has-hover => {
+                    if self.has-hover && !self.pressed && root.is-rail {
+                        root.search-rail-tip-token = TooltipState.show(
+                            "Search tags",
+                            "",
+                            self.absolute-position.x,
+                            self.absolute-position.y,
+                            self.width,
+                            self.height,
+                            1
+                        );
+                    } else {
+                        TooltipState.hide-token(root.search-rail-tip-token);
+                    }
+                }
+                changed pressed => {
+                    if self.pressed { TooltipState.hide(); }
+                }
+                clicked => {
+                    TooltipState.hide();
+                    root.adding-tag = false;
+                    root.expand-sidebar();
+                    tag-search-in.focus();
+                }
+            }
+        }
+
+        // Views Section (including Smart Views)
+        VerticalLayout {
+            spacing: 2px;
+
+            HorizontalLayout {
+                height: 24px;
+                padding-left: root.is-rail ? 5px : 6px;
+                padding-right: root.is-rail ? 5px : 2px;
+
+                if !root.is-rail : Text {
+                    text: "Views";
+                    color: Theme.text-primary;
+                    font-size: 12px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+
+                IconButton {
+                    y: 2px;
+                    icon: (root.adding-sv && !root.is-rail) ? Icons.close : Icons.plus;
+                    btn-size: 20px;
+                    icon-size: 12px;
+                    active: root.adding-sv && !root.is-rail;
+                    tooltip: (root.adding-sv && !root.is-rail) ? "Cancel" : "New smart view";
+                    tooltip-placement: root.is-rail ? 1 : 0;
+                    clicked => {
+                        if root.collapsed || root.is-rail {
+                            root.expand-sidebar();
+                            root.adding-sv = true;
+                        } else {
+                            root.adding-sv = !root.adding-sv;
+                        }
+                    }
+                }
+            }
+
+            if root.adding-sv && !root.is-rail : VerticalLayout {
+                spacing: 4px;
+
+                Rectangle {
+                    height: 24px;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.editor-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        TextInput {
+                            text <=> root.sv-name-draft;
+                            color: Theme.text-primary;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            single-line: true;
+                        }
+                    }
+                    if root.sv-name-draft == "" : Text {
+                        x: 6px;
+                        text: "View Name (e.g. Sprint)";
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    height: 24px;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.editor-bg;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        TextInput {
+                            text <=> root.sv-dsl-draft;
+                            color: Theme.text-primary;
+                            font-family: Theme.font-mono;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            accepted => {
+                                if root.sv-name-draft != "" {
+                                    root.create-smart-view(root.sv-name-draft, self.text);
+                                    root.sv-name-draft = "";
+                                    root.sv-dsl-draft = "";
+                                    root.adding-sv = false;
+                                }
+                            }
+                        }
+                    }
+                    if root.sv-dsl-draft == "" : Text {
+                        x: 6px;
+                        text: "#work is:unchecked days:7";
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            NavRow {
+                rail-mode: root.is-rail;
+                icon: Icons.notes;
+                label: "Notes";
+                count: root.all-count;
+                active: root.active-section == NavSection.all;
+                use-custom-tint: true;
+                icon-tint: Theme.accent;
+                clicked => { root.select-section(NavSection.all); }
+            }
+
+            NavRow {
+                rail-mode: root.is-rail;
+                icon: Icons.pin;
+                label: "Pinned";
+                count: root.pinned-count;
+                active: root.active-section == NavSection.pinned;
+                clicked => { root.select-section(NavSection.pinned); }
+            }
+
+            NavRow {
+                rail-mode: root.is-rail;
+                icon: Icons.star-filled;
+                label: "Starred";
+                count: root.starred-count;
+                active: root.active-section == NavSection.starred;
+                use-custom-tint: true;
+                icon-tint: Theme.star-color;
+                clicked => { root.select-section(NavSection.starred); }
+            }
+
+            NavRow {
+                rail-mode: root.is-rail;
+                icon: Icons.archive;
+                label: "Archived";
+                count: root.archived-count;
+                active: root.active-section == NavSection.archived;
+                clicked => { root.select-section(NavSection.archived); }
+            }
+
+            NavRow {
+                rail-mode: root.is-rail;
+                icon: Icons.trash;
+                label: "Trash";
+                count: root.trash-count;
+                active: root.active-section == NavSection.trash;
+                clicked => { root.select-section(NavSection.trash); }
+            }
+
+            NavRow {
+                rail-mode: root.is-rail;
+                icon: Icons.untagged;
+                label: "Untagged";
+                count: root.untagged-count;
+                active: root.active-section == NavSection.untagged;
+                clicked => { root.select-section(NavSection.untagged); }
+            }
+
+            for sv in root.smart-views : NavRow {
+                rail-mode: root.is-rail;
+                icon: Icons.smart-view;
+                label: sv.name;
+                count: sv.count;
+                active: root.active-section == NavSection.smart-view && root.active-smart-view-id == sv.id;
+                deletable: true;
+                clicked => { root.select-smart-view(sv.id); }
+                delete-clicked => { root.delete-smart-view(sv.id); }
+            }
+        }
+
+        // Nested Hierarchical Tags Section (every tag renders in BOTH expanded list & collapsed rail)
+        VerticalLayout {
+            spacing: 3px;
+            vertical-stretch: 1;
+
+            HorizontalLayout {
+                height: 24px;
+                padding-left: root.is-rail ? 5px : 6px;
+                padding-right: root.is-rail ? 5px : 2px;
+                spacing: root.is-rail ? 0px : 6px;
+
+                if !root.is-rail : Text {
+                    text: "Tags";
+                    color: Theme.text-primary;
+                    font-size: 12px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                if root.width >= 155px : Text {
+                    text: "Folders";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+
+                if !root.is-rail && root.width < 155px : Rectangle { horizontal-stretch: 1; }
+
+                IconButton {
+                    y: 2px;
+                    icon: Icons.plus;
+                    btn-size: 20px;
+                    icon-size: 12px;
+                    active: root.adding-tag && !root.is-rail;
+                    tooltip: "New tag";
+                    tooltip-placement: root.is-rail ? 1 : 0;
+                    clicked => { root.start-add-tag(""); }
+                }
+            }
+
+            tags-scroll := AppScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, tags-col.preferred-height);
+
+                tags-col := VerticalLayout {
+                    width: tags-scroll.visible-width;
+                    spacing: 1px;
+                    alignment: start;
+
+                    // Standard Notes style inline tag creation row (`# | 0`), kept mounted for synchronous `.focus()`
+                    Rectangle {
+                        visible: root.adding-tag && !root.is-rail;
+                        height: (root.adding-tag && !root.is-rail) ? 28px : 0px;
+                        clip: true;
+                        border-radius: 6px;
+                        background: Theme.selected-bg;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 6px;
+                            spacing: 7px;
+
+                            Rectangle {
+                                width: 15px;
+                                Icon {
+                                    source: Icons.hashtag;
+                                    size: 15px;
+                                    tint: Theme.accent;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                            }
+
+                            if root.subtag-parent != "" : Text {
+                                text: root.subtag-parent + "/";
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+
+                                if root.new-tag-draft == "" : Text {
+                                    text: root.subtag-parent != "" ? "Subtag name..." : "Tag name...";
+                                    color: Theme.text-muted;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    width: 100%;
+                                    height: 100%;
+                                }
+
+                                inline-tag-in := TextInput {
+                                    width: 100%;
+                                    height: 100%;
+                                    text <=> root.new-tag-draft;
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    accepted => { root.commit-inline-tag(); }
+                                    key-pressed(ev) => {
+                                        if ev.text == Key.Escape {
+                                            root.cancel-add-tag();
+                                            return accept;
+                                        }
+                                        return reject;
+                                    }
+                                    changed has-focus => {
+                                        if !self.has-focus && root.adding-tag {
+                                            root.commit-inline-tag();
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "0";
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    for tag in root.tags : NavRow {
+                        rail-mode: root.is-rail;
+                        icon: Icons.tag-icon(tag.icon, tag.has-children);
+                        label: tag.display-name;
+                        count: tag.count;
+                        indent-level: tag.depth;
+                        has-expander: tag.has-children;
+                        expanded: tag.expanded;
+                        has-options: true;
+                        options-open: root.active-tag-menu-name == tag.full-name;
+                        is-favorite: tag.favorite;
+                        active: root.active-section == NavSection.tag && root.active-tag-id == tag.full-name;
+                        clicked => { root.select-tag(tag.full-name); }
+                        toggle-expand => { root.toggle-tag-expand(tag.full-name, !tag.expanded); }
+                        options-clicked(row-y) => { root.open-tag-options(tag, row-y); }
+                    }
+                }
+            }
+        }
+    }
+}

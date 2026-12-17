@@ -1,0 +1,603 @@
+import { Theme } from "theme.slint";
+import { NoteKind } from "models.slint";
+
+export global Icons {
+    out property <image> app-logo: @image-url("../assets/icons/rnotes.svg");
+    out property <image> notes: @image-url("../assets/icons/notes.svg");
+    out property <image> star: @image-url("../assets/icons/star.svg");
+    out property <image> star-filled: @image-url("../assets/icons/star-filled.svg");
+    out property <image> pin: @image-url("../assets/icons/pin.svg");
+    out property <image> pin-filled: @image-url("../assets/icons/pin-filled.svg");
+    out property <image> archive: @image-url("../assets/icons/archive.svg");
+    out property <image> untagged: @image-url("../assets/icons/untagged.svg");
+    out property <image> trash: @image-url("../assets/icons/trash.svg");
+    out property <image> smart-view: @image-url("../assets/icons/smart-view.svg");
+    out property <image> hashtag: @image-url("../assets/icons/hashtag.svg");
+    out property <image> folder: @image-url("../assets/icons/folder.svg");
+    out property <image> chevron-right: @image-url("../assets/icons/chevron-right.svg");
+    out property <image> chevron-down: @image-url("../assets/icons/chevron-down.svg");
+    out property <image> plus: @image-url("../assets/icons/plus.svg");
+    out property <image> close: @image-url("../assets/icons/close.svg");
+    out property <image> check: @image-url("../assets/icons/check.svg");
+    out property <image> check-circle: @image-url("../assets/icons/check-circle.svg");
+    out property <image> sidebar: @image-url("../assets/icons/sidebar.svg");
+    out property <image> search: @image-url("../assets/icons/search.svg");
+    out property <image> sliders: @image-url("../assets/icons/sliders.svg");
+    out property <image> lock: @image-url("../assets/icons/lock.svg");
+    out property <image> unlock: @image-url("../assets/icons/unlock.svg");
+    out property <image> shield: @image-url("../assets/icons/shield.svg");
+    out property <image> history: @image-url("../assets/icons/history.svg");
+    out property <image> paperclip: @image-url("../assets/icons/paperclip.svg");
+    out property <image> maximize: @image-url("../assets/icons/maximize.svg");
+    out property <image> minimize: @image-url("../assets/icons/minimize.svg");
+    out property <image> more-horizontal: @image-url("../assets/icons/more-horizontal.svg");
+    out property <image> settings: @image-url("../assets/icons/settings.svg");
+    out property <image> refresh: @image-url("../assets/icons/refresh.svg");
+    out property <image> copy: @image-url("../assets/icons/copy.svg");
+    out property <image> download: @image-url("../assets/icons/download.svg");
+    out property <image> globe: @image-url("../assets/icons/globe.svg");
+    out property <image> image: @image-url("../assets/icons/image.svg");
+    out property <image> link: @image-url("../assets/icons/link.svg");
+    out property <image> palette: @image-url("../assets/icons/palette.svg");
+    out property <image> markdown: @image-url("../assets/icons/markdown.svg");
+    out property <image> plain-text: @image-url("../assets/icons/plain-text.svg");
+    out property <image> super-doc: @image-url("../assets/icons/super.svg");
+    out property <image> tasks: @image-url("../assets/icons/tasks.svg");
+    out property <image> code: @image-url("../assets/icons/code.svg");
+    out property <image> authenticator: @image-url("../assets/icons/authenticator.svg");
+    out property <image> spreadsheet: @image-url("../assets/icons/spreadsheet.svg");
+    out property <image> bold: @image-url("../assets/icons/bold.svg");
+    out property <image> italic: @image-url("../assets/icons/italic.svg");
+    out property <image> split-pane: @image-url("../assets/icons/split-pane.svg");
+    out property <image> eye: @image-url("../assets/icons/eye.svg");
+    out property <image> edit: @image-url("../assets/icons/edit.svg");
+
+    public pure function kind-icon(k: NoteKind) -> image {
+        if k == NoteKind.plain { return root.plain-text; }
+        if k == NoteKind.code { return root.code; }
+        if k == NoteKind.tasks { return root.tasks; }
+        if k == NoteKind.super-doc { return root.super-doc; }
+        if k == NoteKind.authenticator { return root.authenticator; }
+        if k == NoteKind.spreadsheet { return root.spreadsheet; }
+        return root.markdown;
+    }
+
+    public pure function kind-label(k: NoteKind) -> string {
+        if k == NoteKind.plain { return "Plain Text"; }
+        if k == NoteKind.code { return "Code"; }
+        if k == NoteKind.tasks { return "Task List"; }
+        if k == NoteKind.super-doc { return "Super"; }
+        if k == NoteKind.authenticator { return "Authenticator"; }
+        if k == NoteKind.spreadsheet { return "Spreadsheet"; }
+        return "Markdown";
+    }
+
+    public pure function badge-icon(b: string) -> image {
+        if b == "TXT" { return root.plain-text; }
+        if b == "CODE" { return root.code; }
+        if b == "TASKS" { return root.tasks; }
+        if b == "SUPER" { return root.super-doc; }
+        if b == "2FA" { return root.authenticator; }
+        if b == "SHEET" { return root.spreadsheet; }
+        return root.markdown;
+    }
+
+    public pure function tag-icon(icon-key: string, has-children: bool) -> image {
+        if icon-key == "hashtag" { return root.hashtag; }
+        if icon-key == "folder" { return root.folder; }
+        if icon-key == "notes" { return root.notes; }
+        if icon-key == "star" { return root.star-filled; }
+        if icon-key == "pin" { return root.pin; }
+        if icon-key == "tasks" { return root.tasks; }
+        if icon-key == "check" { return root.check; }
+        if icon-key == "check-circle" { return root.check-circle; }
+        if icon-key == "code" { return root.code; }
+        if icon-key == "markdown" { return root.markdown; }
+        if icon-key == "spreadsheet" { return root.spreadsheet; }
+        if icon-key == "super-doc" { return root.super-doc; }
+        if icon-key == "shield" { return root.shield; }
+        if icon-key == "lock" { return root.lock; }
+        if icon-key == "paperclip" { return root.paperclip; }
+        if icon-key == "link" { return root.link; }
+        if icon-key == "globe" { return root.globe; }
+        if icon-key == "archive" { return root.archive; }
+        return has-children ? root.folder : root.hashtag;
+    }
+}
+
+export global TooltipState {
+    in-out property <bool> visible: false;
+    in-out property <string> text: "";
+    in-out property <string> shortcut: "";
+    in-out property <length> anchor-x: 0px;
+    in-out property <length> anchor-y: 0px;
+    in-out property <length> anchor-w: 0px;
+    in-out property <length> anchor-h: 0px;
+    in-out property <int> placement: 0; // 0 = auto below/above, 1 = right of vertical rail
+    in-out property <int> seq: 0;
+
+    public function show(
+        label: string,
+        shortcut: string,
+        x: length,
+        y: length,
+        w: length,
+        h: length,
+        placement: int
+    ) -> int {
+        root.seq += 1;
+        root.text = label;
+        root.shortcut = shortcut;
+        root.anchor-x = x;
+        root.anchor-y = y;
+        root.anchor-w = w;
+        root.anchor-h = h;
+        root.placement = placement;
+        root.visible = label != "";
+        return root.seq;
+    }
+
+    public function hide-token(token: int) {
+        if root.seq == token {
+            root.visible = false;
+        }
+    }
+
+    public function hide() {
+        root.visible = false;
+    }
+}
+
+export component CustomTooltipOverlay inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    if TooltipState.visible && TooltipState.text != "" : overlay-body := Rectangle {
+        width: 100%;
+        height: 100%;
+        background: transparent;
+
+        property <bool> is-right: TooltipState.placement == 1;
+        property <bool> place-above: !is-right && (TooltipState.anchor-y + TooltipState.anchor-h + 44px > self.height);
+        property <length> anchor-cx: TooltipState.anchor-x + TooltipState.anchor-w / 2;
+        property <length> anchor-cy: TooltipState.anchor-y + TooltipState.anchor-h / 2;
+        property <length> tip-w: tip-box.preferred-width;
+        property <length> tip-h: 30px;
+        property <length> tip-x: is-right
+            ? min(self.width - tip-w - 8px, TooltipState.anchor-x + TooltipState.anchor-w + 9px)
+            : max(8px, min(self.width - tip-w - 8px, anchor-cx - tip-w / 2));
+        property <length> tip-y: is-right
+            ? max(8px, min(self.height - tip-h - 8px, anchor-cy - tip-h / 2))
+            : (place-above
+                ? max(8px, TooltipState.anchor-y - tip-h - 8px)
+                : min(self.height - tip-h - 8px, TooltipState.anchor-y + TooltipState.anchor-h + 8px));
+        property <length> caret-cx: max(tip-x + 12px, min(tip-x + tip-w - 12px, anchor-cx));
+        property <length> caret-cy: max(tip-y + 10px, min(tip-y + tip-h - 10px, anchor-cy));
+
+        tip-box := Rectangle {
+            x: overlay-body.tip-x;
+            y: overlay-body.tip-y;
+            width: self.preferred-width;
+            height: overlay-body.tip-h;
+            border-radius: 7px;
+            background: Theme.tooltip-bg;
+            border-width: 1px;
+            border-color: Theme.tooltip-border;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: Theme.tooltip-shadow;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 10px;
+                spacing: 7px;
+
+                Rectangle {
+                    width: 2.5px;
+                    height: 12px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 1.25px;
+                    background: Theme.accent;
+                }
+
+                Text {
+                    text: TooltipState.text;
+                    color: Theme.tooltip-text;
+                    font-size: 11.5px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+
+                if TooltipState.shortcut != "" : Rectangle {
+                    height: 18px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 4px;
+                    background: Theme.tooltip-kbd-bg;
+                    border-width: 1px;
+                    border-color: Theme.tooltip-kbd-border;
+
+                    HorizontalLayout {
+                        padding-left: 5px;
+                        padding-right: 5px;
+
+                        Text {
+                            text: TooltipState.shortcut;
+                            color: Theme.tooltip-kbd-text;
+                            font-family: Theme.font-mono;
+                            font-size: 10px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        if !overlay-body.is-right && !overlay-body.place-above : Rectangle {
+            x: overlay-body.caret-cx - 5px;
+            y: overlay-body.tip-y - 5px;
+            width: 10px;
+            height: 7px;
+            background: transparent;
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 10;
+                viewbox-height: 7;
+                fill: Theme.tooltip-bg;
+                commands: "M 0 7 L 5 1 L 10 7 Z";
+            }
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 10;
+                viewbox-height: 7;
+                fill: transparent;
+                stroke: Theme.tooltip-border;
+                stroke-width: 1px;
+                commands: "M 0.5 6 L 5 1 L 9.5 6";
+            }
+        }
+
+        if !overlay-body.is-right && overlay-body.place-above : Rectangle {
+            x: overlay-body.caret-cx - 5px;
+            y: overlay-body.tip-y + overlay-body.tip-h - 2px;
+            width: 10px;
+            height: 7px;
+            background: transparent;
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 10;
+                viewbox-height: 7;
+                fill: Theme.tooltip-bg;
+                commands: "M 0 0 L 5 6 L 10 0 Z";
+            }
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 10;
+                viewbox-height: 7;
+                fill: transparent;
+                stroke: Theme.tooltip-border;
+                stroke-width: 1px;
+                commands: "M 0.5 1 L 5 6 L 9.5 1";
+            }
+        }
+
+        if overlay-body.is-right : Rectangle {
+            x: overlay-body.tip-x - 5px;
+            y: overlay-body.caret-cy - 5px;
+            width: 7px;
+            height: 10px;
+            background: transparent;
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 7;
+                viewbox-height: 10;
+                fill: Theme.tooltip-bg;
+                commands: "M 7 0 L 1 5 L 7 10 Z";
+            }
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 7;
+                viewbox-height: 10;
+                fill: transparent;
+                stroke: Theme.tooltip-border;
+                stroke-width: 1px;
+                commands: "M 6 0.5 L 1 5 L 6 9.5";
+            }
+        }
+    }
+}
+
+export component Icon inherits Image {
+    in property <length> size: 15px;
+    in property <color> tint: Theme.text-secondary;
+
+    width: root.size;
+    height: root.size;
+    image-fit: contain;
+    colorize: root.tint;
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size: 15px;
+    in property <length> btn-size: 28px;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> subtle-border: false;
+    in property <string> badge: "";
+    in property <string> tooltip: "";
+    in property <string> tooltip-shortcut: "";
+    in property <int> tooltip-placement: 0;
+    private property <int> tooltip-token: 0;
+    callback clicked();
+
+    width: root.btn-size;
+    height: root.btn-size;
+    border-radius: Theme.radius-md;
+    background: root.active
+        ? Theme.selected-bg
+        : (touch.has-hover ? Theme.hover-bg : transparent);
+    border-width: (root.active || root.subtle-border) ? 1px : 0px;
+    border-color: root.active ? Theme.accent : Theme.border;
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        size: root.icon-size;
+        tint: root.danger
+            ? Theme.danger
+            : root.active
+                ? Theme.accent
+                : (touch.has-hover ? Theme.text-primary : Theme.text-secondary);
+    }
+
+    if root.badge != "" : Rectangle {
+        x: parent.width - 13px;
+        y: 1px;
+        min-width: 13px;
+        height: 13px;
+        border-radius: 6px;
+        background: Theme.accent;
+
+        Text {
+            text: root.badge;
+            color: Theme.accent-text;
+            font-size: 8px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if self.has-hover && !self.pressed && root.tooltip != "" {
+                root.tooltip-token = TooltipState.show(
+                    root.tooltip,
+                    root.tooltip-shortcut,
+                    self.absolute-position.x,
+                    self.absolute-position.y,
+                    self.width,
+                    self.height,
+                    root.tooltip-placement
+                );
+            } else {
+                TooltipState.hide-token(root.tooltip-token);
+            }
+        }
+        changed pressed => {
+            if self.pressed {
+                TooltipState.hide();
+            }
+        }
+        clicked => {
+            TooltipState.hide();
+            root.clicked();
+        }
+    }
+}
+
+export component CircleIconButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size: 15px;
+    in property <length> btn-size: 32px;
+    in property <bool> primary: false;
+    in property <bool> accent-tint: false;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <string> badge: "";
+    in property <string> tooltip: "";
+    in property <string> tooltip-shortcut: "";
+    in property <int> tooltip-placement: 0;
+    private property <int> tooltip-token: 0;
+    callback clicked();
+
+    width: root.btn-size;
+    height: root.btn-size;
+    border-radius: root.btn-size / 2;
+    background: root.primary
+        ? (touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : root.active
+            ? Theme.selected-bg
+            : (touch.has-hover ? Theme.hover-bg : Theme.editor-bg);
+    border-width: root.primary ? 0px : 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        size: root.icon-size;
+        tint: root.primary
+            ? Theme.accent-text
+            : root.danger
+                ? Theme.danger
+                : (root.active || root.accent-tint)
+                    ? Theme.accent
+                    : (touch.has-hover ? Theme.text-primary : Theme.text-secondary);
+    }
+
+    if root.badge != "" : Rectangle {
+        x: parent.width - 13px;
+        y: -1px;
+        min-width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Theme.accent;
+
+        Text {
+            text: root.badge;
+            color: Theme.accent-text;
+            font-size: 8px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if self.has-hover && !self.pressed && root.tooltip != "" {
+                root.tooltip-token = TooltipState.show(
+                    root.tooltip,
+                    root.tooltip-shortcut,
+                    self.absolute-position.x,
+                    self.absolute-position.y,
+                    self.width,
+                    self.height,
+                    root.tooltip-placement
+                );
+            } else {
+                TooltipState.hide-token(root.tooltip-token);
+            }
+        }
+        changed pressed => {
+            if self.pressed {
+                TooltipState.hide();
+            }
+        }
+        clicked => {
+            TooltipState.hide();
+            root.clicked();
+        }
+    }
+}
+
+export component PopoverDivider inherits Rectangle {
+    height: 9px;
+
+    Rectangle {
+        x: 8px;
+        y: 4px;
+        width: parent.width - 16px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+// Authentic Standard Notes floating popover menu item with icon, label, optional shortcut/switch/check
+export component PopoverMenuRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> hint: "";
+    in property <bool> checked: false;
+    in property <bool> show-switch: false;
+    in property <bool> switched-on: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.hover-bg : transparent;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        Rectangle {
+            width: 16px;
+            Icon {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                source: root.icon;
+                size: 15px;
+                tint: root.danger
+                    ? Theme.danger
+                    : (root.checked || root.switched-on ? Theme.accent : Theme.text-secondary);
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.danger
+                ? Theme.danger
+                : (root.checked ? Theme.accent : Theme.text-primary);
+            font-size: 12px;
+            font-weight: root.checked ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        if root.hint != "" : Text {
+            text: root.hint;
+            color: Theme.text-muted;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+
+        if root.checked && !root.show-switch : Rectangle {
+            width: 15px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.check;
+                size: 14px;
+                tint: Theme.accent;
+            }
+        }
+
+        if root.show-switch : Rectangle {
+            width: 28px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 8px;
+            background: root.switched-on ? Theme.accent : Theme.elevated-bg;
+            border-width: 1px;
+            border-color: root.switched-on ? Theme.accent : Theme.border;
+
+            Rectangle {
+                width: 12px;
+                height: 12px;
+                y: 2px;
+                x: root.switched-on ? 14px : 2px;
+                border-radius: 6px;
+                background: root.switched-on ? #ffffff : Theme.text-muted;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            TooltipState.hide();
+            root.clicked();
+        }
+    }
+}

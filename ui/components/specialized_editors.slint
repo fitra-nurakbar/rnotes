@@ -1,0 +1,818 @@
+import { AppScrollView } from "scroll_view.slint";
+import { Theme } from "../theme.slint";
+import { TaskRowItem, SuperBlockItem, TotpItem, SheetRowItem } from "../models.slint";
+
+component SmallPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 24px;
+    min-width: 44px;
+    border-radius: Theme.radius-sm;
+    background: root.active ? Theme.selected-bg : (touch.has-hover ? Theme.hover-bg : Theme.elevated-bg);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+
+        Text {
+            text: root.label;
+            color: root.danger ? Theme.danger : (root.active ? Theme.accent : Theme.text-secondary);
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 1. CODE EDITOR (Syntax Highlighted View + Language Selector)
+export component CodeEditorView inherits Rectangle {
+    in-out property <string> content: "";
+    in property <string> code-lang: "rust";
+    in property <styled-text> highlighted-code;
+    in property <bool> read-only: false;
+    property <bool> show-highlighted: false;
+
+    callback content-edited(string);
+    callback change-lang(string);
+    callback copy-all(string);
+
+    background: Theme.code-bg;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 6px;
+            height: 40px;
+
+            Text {
+                text: "Language:";
+                color: Theme.text-muted;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+
+            for lang in ["rust", "typescript", "python", "sql", "json", "bash"] : SmallPill {
+                label: lang;
+                active: root.code-lang == lang;
+                clicked => { root.change-lang(lang); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            SmallPill {
+                label: root.show-highlighted ? "Edit Buffer" : "Syntax Highlight";
+                active: root.show-highlighted;
+                clicked => { root.show-highlighted = !root.show-highlighted; }
+            }
+
+            SmallPill {
+                label: "Copy";
+                clicked => { root.copy-all(root.content); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border; }
+
+        code-scroll := AppScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, code-body-col.preferred-height);
+
+            code-body-col := VerticalLayout {
+                width: code-scroll.visible-width;
+                padding: 20px;
+
+                if !root.show-highlighted : TextInput {
+                    text <=> root.content;
+                    color: Theme.text-primary;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.editor-font-size;
+                    single-line: false;
+                    wrap: word-wrap;
+                    read-only: root.read-only;
+                    page-height: code-scroll.visible-height;
+                    cursor-position-changed(cpos) => {
+                        if (cpos.y + 20px + code-scroll.content-y < 20px) {
+                            code-scroll.content-y = max(
+                                min(0px, code-scroll.visible-height - code-scroll.content-height),
+                                min(0px, -cpos.y),
+                            );
+                        } else if (cpos.y + 20px + code-scroll.content-y > code-scroll.visible-height - 36px) {
+                            code-scroll.content-y = min(
+                                0px,
+                                max(
+                                    min(0px, code-scroll.visible-height - code-scroll.content-height),
+                                    code-scroll.visible-height - cpos.y - 56px,
+                                ),
+                            );
+                        }
+                    }
+                    edited => {
+                        root.content-edited(self.text);
+                        code-scroll.content-y = max(
+                            min(0px, code-scroll.visible-height - code-scroll.content-height),
+                            min(0px, code-scroll.content-y),
+                        );
+                    }
+                }
+
+                if root.show-highlighted : StyledText {
+                    text: root.highlighted-code;
+                    default-color: Theme.text-primary;
+                    default-font-family: Theme.font-mono;
+                    default-font-size: Theme.editor-font-size;
+                    selectable: true;
+                }
+            }
+        }
+    }
+}
+
+// 2. DEDICATED TASK EDITOR (Standard Notes Simple Task Editor)
+export component TasksEditorView inherits Rectangle {
+    in property <[TaskRowItem]> tasks: [];
+    in property <bool> read-only: false;
+    property <string> draft: "";
+
+    callback add-task(string);
+    callback toggle-task(string);
+    callback delete-task(string);
+    callback clear-completed();
+
+    background: Theme.editor-bg;
+
+    VerticalLayout {
+        padding-left: 28px;
+        padding-right: 28px;
+        padding-top: 16px;
+        padding-bottom: 24px;
+        spacing: 12px;
+
+        if !root.read-only : HorizontalLayout {
+            spacing: 8px;
+            height: 34px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-md;
+                background: Theme.elevated-bg;
+                border-width: 1px;
+                border-color: task-in.has-focus ? Theme.accent : Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+
+                        if root.draft == "" : Text {
+                            text: "+ Add a new task and press Enter...";
+                            color: Theme.text-muted;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+
+                        task-in := TextInput {
+                            width: 100%;
+                            height: 100%;
+                            text <=> root.draft;
+                            color: Theme.text-primary;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            accepted => {
+                                if self.text != "" {
+                                    root.add-task(self.text);
+                                    root.draft = "";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SmallPill {
+                label: "+ Add";
+                active: true;
+                clicked => {
+                    if root.draft != "" {
+                        root.add-task(root.draft);
+                        root.draft = "";
+                    }
+                }
+            }
+
+            SmallPill {
+                label: "Clear Done";
+                clicked => { root.clear-completed(); }
+            }
+        }
+
+        tasks-scroll := AppScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, tasks-col.preferred-height);
+
+            tasks-col := VerticalLayout {
+                width: tasks-scroll.visible-width;
+                spacing: 6px;
+                alignment: start;
+
+                for t in root.tasks : Rectangle {
+                    height: 36px;
+                    border-radius: Theme.radius-md;
+                    background: t.completed ? transparent : Theme.elevated-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        spacing: 10px;
+
+                        Rectangle {
+                            width: 18px;
+                            height: 18px;
+                            y: 9px;
+                            border-radius: 3px;
+                            border-width: 1.5px;
+                            border-color: t.completed ? Theme.success : Theme.accent;
+                            background: t.completed ? Theme.success : transparent;
+
+                            if t.completed : Text {
+                                text: "✓";
+                                color: Theme.accent-text;
+                                font-size: 11px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea {
+                                enabled: !root.read-only;
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-task(t.id); }
+                            }
+                        }
+
+                        Text {
+                            text: t.text;
+                            color: t.completed ? Theme.text-muted : Theme.text-primary;
+                            font-size: Theme.editor-font-size;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+
+                        if !root.read-only : SmallPill {
+                            label: "×";
+                            danger: true;
+                            clicked => { root.delete-task(t.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 3. SUPER EDITOR (Block-Based Editor with Slash Commands)
+export component SuperEditorView inherits Rectangle {
+    in property <[SuperBlockItem]> blocks: [];
+    in property <bool> read-only: false;
+    property <string> slash-draft: "";
+
+    callback slash-submit(string);
+    callback update-block-text(string, string);
+    callback toggle-block-check(string);
+    callback toggle-block-expand(string);
+    callback move-block(string, int);
+    callback delete-block(string);
+
+    background: Theme.editor-bg;
+
+    VerticalLayout {
+        padding-left: 28px;
+        padding-right: 28px;
+        padding-top: 14px;
+        padding-bottom: 24px;
+        spacing: 10px;
+
+        if !root.read-only : HorizontalLayout {
+            spacing: 6px;
+            height: 32px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-md;
+                background: Theme.elevated-bg;
+                border-width: 1px;
+                border-color: slash-in.has-focus ? Theme.accent : Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+
+                        if root.slash-draft == "" : Text {
+                            text: "Slash command: /h1, /h2, /todo, /callout, /toggle Title | Body, /code, /hr ...";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+
+                        slash-in := TextInput {
+                            width: 100%;
+                            height: 100%;
+                            text <=> root.slash-draft;
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            accepted => {
+                                if self.text != "" {
+                                    root.slash-submit(self.text);
+                                    root.slash-draft = "";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SmallPill {
+                label: "+ Insert";
+                active: true;
+                clicked => {
+                    if root.slash-draft != "" {
+                        root.slash-submit(root.slash-draft);
+                        root.slash-draft = "";
+                    }
+                }
+            }
+        }
+
+        super-scroll := AppScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, super-col.preferred-height);
+
+            super-col := VerticalLayout {
+                width: super-scroll.visible-width;
+                spacing: 8px;
+                alignment: start;
+
+                for b in root.blocks : Rectangle {
+                    border-radius: Theme.radius-md;
+                    background: b.block-type == "callout" ? Theme.selected-bg : (b.block-type == "code" ? Theme.code-bg : Theme.elevated-bg);
+                    border-width: 1px;
+                    border-color: b.block-type == "callout" ? Theme.accent : Theme.border;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            if b.block-type == "checklist" : Rectangle {
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 3px;
+                                border-width: 1.5px;
+                                border-color: b.checked ? Theme.accent : Theme.text-muted;
+                                background: b.checked ? Theme.accent : transparent;
+
+                                if b.checked : Text {
+                                    text: "✓";
+                                    color: Theme.accent-text;
+                                    font-size: 11px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle-block-check(b.id); }
+                                }
+                            }
+
+                            if b.block-type == "toggle" : SmallPill {
+                                label: b.expanded ? "▾" : "▸";
+                                clicked => { root.toggle-block-expand(b.id); }
+                            }
+
+                            if b.block-type == "divider" : Rectangle {
+                                height: 2px;
+                                background: Theme.border;
+                                horizontal-stretch: 1;
+                            }
+
+                            if b.block-type != "divider" : TextInput {
+                                text: b.text;
+                                color: Theme.text-primary;
+                                font-family: b.block-type == "code" ? Theme.font-mono : "";
+                                font-size: b.block-type == "heading1" ? 20px : (b.block-type == "heading2" ? 16px : Theme.editor-font-size);
+                                font-weight: (b.block-type == "heading1" || b.block-type == "heading2") ? 700 : 400;
+                                single-line: b.block-type != "code" && b.block-type != "paragraph";
+                                wrap: word-wrap;
+                                read-only: root.read-only;
+                                horizontal-stretch: 1;
+                                edited => { root.update-block-text(b.id, self.text); }
+                            }
+
+                            if !root.read-only : HorizontalLayout {
+                                spacing: 4px;
+                                SmallPill { label: "↑"; clicked => { root.move-block(b.id, -1); } }
+                                SmallPill { label: "↓"; clicked => { root.move-block(b.id, 1); } }
+                                SmallPill { label: "×"; danger: true; clicked => { root.delete-block(b.id); } }
+                            }
+                        }
+
+                        if b.block-type == "toggle" && b.expanded : Text {
+                            text: b.secondary-text;
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 4. AUTHENTICATOR / TOKENVAULT (Live 2FA TOTP Generator)
+export component AuthenticatorView inherits Rectangle {
+    in property <[TotpItem]> tokens: [];
+    in property <bool> read-only: false;
+    property <string> issuer-draft: "";
+    property <string> account-draft: "";
+    property <string> secret-draft: "";
+
+    callback add-token(string, string, string);
+    callback remove-token(string);
+    callback copy-token(string);
+
+    background: Theme.editor-bg;
+
+    VerticalLayout {
+        padding-left: 28px;
+        padding-right: 28px;
+        padding-top: 16px;
+        padding-bottom: 24px;
+        spacing: 12px;
+
+        if !root.read-only : HorizontalLayout {
+            spacing: 8px;
+            height: 32px;
+
+            Rectangle {
+                width: 120px;
+                border-radius: Theme.radius-sm;
+                background: Theme.elevated-bg;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    TextInput {
+                        text <=> root.issuer-draft;
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                    }
+                }
+                if root.issuer-draft == "" : Text {
+                    x: 8px;
+                    text: "Issuer (GitHub)";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 150px;
+                border-radius: Theme.radius-sm;
+                background: Theme.elevated-bg;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    TextInput {
+                        text <=> root.account-draft;
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                    }
+                }
+                if root.account-draft == "" : Text {
+                    x: 8px;
+                    text: "Account (email)";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                background: Theme.elevated-bg;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    TextInput {
+                        text <=> root.secret-draft;
+                        color: Theme.text-primary;
+                        font-family: Theme.font-mono;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                    }
+                }
+                if root.secret-draft == "" : Text {
+                    x: 8px;
+                    text: "Base32 Secret (JBSWY3DPEHPK3PXP)...";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+
+            SmallPill {
+                label: "+ Add 2FA";
+                active: true;
+                clicked => {
+                    if root.secret-draft != "" {
+                        root.add-token(root.issuer-draft, root.account-draft, root.secret-draft);
+                        root.issuer-draft = "";
+                        root.account-draft = "";
+                        root.secret-draft = "";
+                    }
+                }
+            }
+        }
+
+        auth-scroll := AppScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, auth-col.preferred-height);
+
+            auth-col := VerticalLayout {
+                width: auth-scroll.visible-width;
+                spacing: 8px;
+                alignment: start;
+
+                for tok in root.tokens : Rectangle {
+                    height: 64px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.elevated-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 14px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: tok.issuer;
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: tok.account;
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                            }
+                        }
+
+                        Text {
+                            text: tok.code;
+                            color: Theme.accent;
+                            font-family: Theme.font-mono;
+                            font-size: 22px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: tok.seconds-left + "s";
+                            color: tok.seconds-left <= 5 ? Theme.danger : Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            width: 30px;
+                        }
+
+                        SmallPill {
+                            label: "Copy";
+                            y: 20px;
+                            clicked => { root.copy-token(tok.code); }
+                        }
+
+                        if !root.read-only : SmallPill {
+                            label: "×";
+                            danger: true;
+                            y: 20px;
+                            clicked => { root.remove-token(tok.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 5. SPREADSHEET EDITOR (Formula Grid `=SUM(A1:A5)`)
+export component SpreadsheetView inherits Rectangle {
+    in property <[SheetRowItem]> rows: [];
+    in property <bool> read-only: false;
+    property <int> sel-row: 0;
+    property <int> sel-col: 0;
+    property <string> formula-draft: "";
+
+    callback update-cell(int, int, string);
+    callback add-sheet-row();
+
+    background: Theme.editor-bg;
+
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 12px;
+        padding-bottom: 20px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            height: 30px;
+            spacing: 8px;
+
+            Text {
+                text: "fx (Cell R" + (root.sel-row + 1) + "C" + (root.sel-col + 1) + "):";
+                color: Theme.accent;
+                font-family: Theme.font-mono;
+                font-size: 12px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                background: Theme.elevated-bg;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+
+                    TextInput {
+                        text <=> root.formula-draft;
+                        color: Theme.text-primary;
+                        font-family: Theme.font-mono;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        read-only: root.read-only;
+                        accepted => {
+                            root.update-cell(root.sel-row, root.sel-col, self.text);
+                        }
+                    }
+                }
+            }
+
+            if !root.read-only : SmallPill {
+                label: "Apply";
+                active: true;
+                clicked => { root.update-cell(root.sel-row, root.sel-col, root.formula-draft); }
+            }
+
+            if !root.read-only : SmallPill {
+                label: "+ Row";
+                clicked => { root.add-sheet-row(); }
+            }
+        }
+
+        // Column headers A..E
+        HorizontalLayout {
+            height: 24px;
+            spacing: 2px;
+
+            Rectangle {
+                width: 36px;
+                background: Theme.code-bg;
+                Text { text: "#"; color: Theme.text-muted; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+
+            for col-lbl in ["A", "B", "C", "D", "E"] : Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.code-bg;
+                border-width: 1px;
+                border-color: Theme.border;
+                Text {
+                    text: col-lbl;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-mono;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        sheet-scroll := AppScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, sheet-col.preferred-height);
+
+            sheet-col := VerticalLayout {
+                width: sheet-scroll.visible-width;
+                spacing: 2px;
+                alignment: start;
+
+                for row in root.rows : HorizontalLayout {
+                    height: 28px;
+                    spacing: 2px;
+
+                    Rectangle {
+                        width: 36px;
+                        background: Theme.code-bg;
+                        Text {
+                            text: row.row-index + 1;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    for cell in row.cells : Rectangle {
+                        horizontal-stretch: 1;
+                        background: (root.sel-row == cell.row && root.sel-col == cell.col) ? Theme.selected-bg : Theme.elevated-bg;
+                        border-width: 1px;
+                        border-color: (root.sel-row == cell.row && root.sel-col == cell.col) ? Theme.accent : Theme.border;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+
+                            Text {
+                                text: cell.display;
+                                color: Theme.text-primary;
+                                font-family: Theme.font-mono;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.sel-row = cell.row;
+                                root.sel-col = cell.col;
+                                root.formula-draft = cell.raw;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

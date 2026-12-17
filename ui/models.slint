@@ -1,0 +1,156 @@
+export enum NavSection {
+    all,
+    pinned,
+    starred,
+    archived,
+    untagged,
+    trash,
+    tag,
+    smart-view,
+}
+
+export enum NoteKind {
+    plain,
+    markdown,
+    code,
+    tasks,
+    super-doc,
+    authenticator,
+    spreadsheet,
+}
+
+export enum EditorMode {
+    edit,
+    split,
+    preview,
+}
+
+export enum SortMode {
+    updated,
+    created,
+    title,
+}
+
+export enum BlockKind {
+    heading1,
+    heading2,
+    heading3,
+    heading4,
+    paragraph,
+    checklist,
+    bullet,
+    ordered,
+    quote,
+    code,
+    table,
+    image,
+    divider,
+}
+
+export struct TagItem {
+    id: string,
+    full-name: string,
+    display-name: string,
+    depth: int,
+    count: int,
+    has-children: bool,
+    expanded: bool,
+    icon: string,
+    favorite: bool,
+    created-label: string,
+    updated-label: string,
+}
+
+export struct SmartViewItem {
+    id: string,
+    name: string,
+    dsl: string,
+    count: int,
+}
+
+export struct NoteItem {
+    id: string,
+    title: string,
+    preview: string,
+    updated-label: string,
+    pinned: bool,
+    starred: bool,
+    archived: bool,
+    trashed: bool,
+    locked: bool,
+    protected: bool,
+    multi-selected: bool,
+    kind-badge: string,
+    tag-summary: string,
+    checklist-summary: string,
+    tags: [string],
+}
+
+export struct PreviewBlock {
+    kind: BlockKind,
+    styled: styled-text,
+    raw-text: string,
+    meta: string,
+    checked: bool,
+    indent: int,
+    byte-offset: int,
+    table-headers: [string],
+    table-rows: [[string]],
+    image-data: image,
+    has-image: bool,
+}
+
+export struct TaskRowItem {
+    id: string,
+    text: string,
+    completed: bool,
+}
+
+export struct SuperBlockItem {
+    id: string,
+    block-type: string,
+    text: string,
+    secondary-text: string,
+    checked: bool,
+    expanded: bool,
+}
+
+export struct TotpItem {
+    id: string,
+    issuer: string,
+    account: string,
+    code: string,
+    seconds-left: int,
+}
+
+export struct SheetCellItem {
+    row: int,
+    col: int,
+    raw: string,
+    display: string,
+}
+
+export struct SheetRowItem {
+    row-index: int,
+    cells: [SheetCellItem],
+}
+
+export struct RevisionItem {
+    id: string,
+    timestamp-label: string,
+    summary: string,
+    title: string,
+    content: string,
+}
+
+export struct AttachmentItem {
+    id: string,
+    filename: string,
+    size-label: string,
+    is-image: bool,
+}
+
+export struct BacklinkItem {
+    id: string,
+    title: string,
+}

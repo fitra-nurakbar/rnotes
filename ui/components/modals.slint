@@ -1,0 +1,538 @@
+import { AppScrollView } from "scroll_view.slint";
+import { Theme } from "../theme.slint";
+import { Icons, Icon, IconButton } from "../icons.slint";
+import { RevisionItem } from "../models.slint";
+
+component ModalButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 32px;
+    min-width: 76px;
+    border-radius: Theme.radius-md;
+    background: root.danger
+        ? (touch.has-hover ? Theme.danger.brighter(0.1) : Theme.danger)
+        : root.primary
+            ? (touch.has-hover ? Theme.accent.brighter(0.1) : Theme.accent)
+            : (touch.has-hover ? Theme.hover-bg : Theme.elevated-bg);
+    border-width: 1px;
+    border-color: root.danger ? Theme.danger : (root.primary ? Theme.accent : Theme.border);
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+
+        Text {
+            text: root.label;
+            color: (root.primary || root.danger) ? Theme.accent-text : Theme.text-primary;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// ============================================================================
+// 1. LOCK SCREEN OVERLAY (Argon2id + XChaCha20-Poly1305 Vault Unlock)
+// ============================================================================
+export component LockScreenOverlay inherits Rectangle {
+    in property <string> error-message: "";
+    property <string> passcode-draft: "";
+
+    callback unlock-submitted(string);
+
+    width: 100%;
+    height: 100%;
+    background: Theme.sidebar-bg;
+
+    // Absorb all pointer interactions beneath the lock screen
+    TouchArea {}
+
+    Rectangle {
+        width: 380px;
+        height: 250px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-lg;
+        background: Theme.editor-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: center;
+                Icon {
+                    source: Icons.shield;
+                    size: 28px;
+                    tint: Theme.accent;
+                }
+            }
+
+            Text {
+                text: "Vault Locked";
+                color: Theme.text-primary;
+                font-size: 18px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "Enter your master passcode to decrypt your local Standard Notes vault in memory.";
+                color: Theme.text-secondary;
+                font-size: 12px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            Rectangle {
+                height: 36px;
+                border-radius: Theme.radius-md;
+                background: Theme.code-bg;
+                border-width: 1px;
+                border-color: pass-input.has-focus ? Theme.accent : Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+
+                    pass-input := TextInput {
+                        text <=> root.passcode-draft;
+                        input-type: InputType.password;
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accepted => {
+                            if root.passcode-draft != "" {
+                                root.unlock-submitted(root.passcode-draft);
+                                root.passcode-draft = "";
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.error-message != "" : Text {
+                text: root.error-message;
+                color: Theme.danger;
+                font-size: 11px;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+
+            ModalButton {
+                primary: true;
+                label: "Unlock Vault";
+                clicked => {
+                    if root.passcode-draft != "" {
+                        root.unlock-submitted(root.passcode-draft);
+                        root.passcode-draft = "";
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 2. CONFIRMATION DIALOG (Safety Gate for Destructive Actions)
+// ============================================================================
+export component ConfirmModal inherits Rectangle {
+    in property <string> title: "Confirm Action";
+    in property <string> message: "Are you sure you want to proceed?";
+    in property <string> confirm-label: "Delete";
+
+    callback confirmed();
+    callback cancelled();
+
+    width: 100%;
+    height: 100%;
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.cancelled(); }
+    }
+
+    Rectangle {
+        width: 400px;
+        height: 186px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-lg;
+        background: Theme.editor-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: 15px;
+                font-weight: 700;
+            }
+
+            Text {
+                text: root.message;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+                vertical-stretch: 1;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                ModalButton {
+                    label: "Cancel";
+                    clicked => { root.cancelled(); }
+                }
+
+                ModalButton {
+                    danger: true;
+                    label: root.confirm-label;
+                    clicked => { root.confirmed(); }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 3. PASSCODE PROMPT MODAL (For Encrypted SN 004 Backup Import / Export)
+// ============================================================================
+export component PasscodePromptModal inherits Rectangle {
+    in property <string> title: "Backup Passcode";
+    in property <string> subtitle: "Enter passcode to encrypt or decrypt Standard Notes 004 file:";
+    in property <string> action-label: "Continue";
+    property <string> draft: "";
+
+    callback submitted(string);
+    callback cancelled();
+
+    width: 100%;
+    height: 100%;
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.cancelled(); }
+    }
+
+    Rectangle {
+        width: 410px;
+        height: 205px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-lg;
+        background: Theme.editor-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: 15px;
+                font-weight: 700;
+            }
+
+            Text {
+                text: root.subtitle;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+
+            Rectangle {
+                height: 34px;
+                border-radius: Theme.radius-md;
+                background: Theme.code-bg;
+                border-width: 1px;
+                border-color: pw-in.has-focus ? Theme.accent : Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+
+                    pw-in := TextInput {
+                        text <=> root.draft;
+                        input-type: InputType.password;
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accepted => {
+                            root.submitted(root.draft);
+                            root.draft = "";
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                ModalButton {
+                    label: "Cancel";
+                    clicked => {
+                        root.draft = "";
+                        root.cancelled();
+                    }
+                }
+
+                ModalButton {
+                    primary: true;
+                    label: root.action-label;
+                    clicked => {
+                        root.submitted(root.draft);
+                        root.draft = "";
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 4. NOTE REVISION HISTORY MODAL (Session Snapshots + Preview & Restore)
+// ============================================================================
+export component HistoryModal inherits Rectangle {
+    in property <[RevisionItem]> revisions: [];
+    property <int> selected-idx: 0;
+
+    callback close();
+    callback create-snapshot-now();
+    callback restore-revision(string);
+    callback restore-as-copy(string);
+
+    width: 100%;
+    height: 100%;
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: 740px;
+        height: 490px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-lg;
+        background: Theme.editor-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            // Modal Header
+            HorizontalLayout {
+                height: 32px;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 18px;
+                    Icon {
+                        source: Icons.history;
+                        size: 16px;
+                        tint: Theme.accent;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+
+                Text {
+                    text: "Session & Revision History";
+                    color: Theme.text-primary;
+                    font-size: 16px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                ModalButton {
+                    label: "+ Snapshot Current";
+                    clicked => { root.create-snapshot-now(); }
+                }
+
+                IconButton {
+                    icon: Icons.close;
+                    btn-size: 28px;
+                    icon-size: 14px;
+                    subtle-border: true;
+                    tooltip: "Close";
+                    tooltip-shortcut: "Esc";
+                    clicked => { root.close(); }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            if root.revisions.length == 0 : Rectangle {
+                vertical-stretch: 1;
+
+                Text {
+                    text: "No revision snapshots recorded for this note yet.\nClick '+ Snapshot Current' or keep editing to capture automatic session history.";
+                    color: Theme.text-muted;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.revisions.length > 0 : HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+
+                // Left list of revision timestamps
+                Rectangle {
+                    width: 230px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.list-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    rev-list-scroll := AppScrollView {
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.visible-width;
+                        content-height: max(self.visible-height, rev-list-col.preferred-height);
+
+                        rev-list-col := VerticalLayout {
+                            width: rev-list-scroll.visible-width;
+                            padding: 6px;
+                            spacing: 4px;
+                            alignment: start;
+
+                            for rev[idx] in root.revisions : Rectangle {
+                                height: 52px;
+                                border-radius: Theme.radius-sm;
+                                background: idx == root.selected-idx
+                                    ? Theme.selected-bg
+                                    : (rev-t.has-hover ? Theme.hover-bg : transparent);
+
+                                VerticalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    padding-top: 6px;
+                                    padding-bottom: 6px;
+                                    spacing: 2px;
+
+                                    Text {
+                                        text: rev.timestamp-label;
+                                        color: idx == root.selected-idx ? Theme.accent : Theme.text-primary;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+
+                                    Text {
+                                        text: rev.summary;
+                                        color: Theme.text-muted;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                rev-t := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.selected-idx = idx; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Right preview + restore controls
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 10px;
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: Theme.radius-md;
+                        background: Theme.code-bg;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        rev-preview-scroll := AppScrollView {
+                            width: 100%;
+                            height: 100%;
+                            content-width: self.visible-width;
+                            content-height: max(self.visible-height, rev-preview-col.preferred-height);
+
+                            rev-preview-col := VerticalLayout {
+                                width: rev-preview-scroll.visible-width;
+                                padding: 14px;
+                                spacing: 8px;
+                                alignment: start;
+
+                                if root.selected-idx < root.revisions.length : Text {
+                                    text: root.revisions[root.selected-idx].title != ""
+                                        ? root.revisions[root.selected-idx].title
+                                        : "Untitled";
+                                    color: Theme.text-primary;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                }
+
+                                if root.selected-idx < root.revisions.length : Text {
+                                    text: root.revisions[root.selected-idx].content;
+                                    color: Theme.text-secondary;
+                                    font-family: Theme.font-mono;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.selected-idx < root.revisions.length : HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+
+                        ModalButton {
+                            label: "Restore as Copy";
+                            clicked => {
+                                root.restore-as-copy(root.revisions[root.selected-idx].id);
+                            }
+                        }
+
+                        ModalButton {
+                            primary: true;
+                            label: "Overwrite Current Note";
+                            clicked => {
+                                root.restore-revision(root.revisions[root.selected-idx].id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

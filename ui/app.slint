@@ -1,0 +1,2101 @@
+import { AppScrollView } from "components/scroll_view.slint";
+import { Theme } from "theme.slint";
+import {
+    Icons, Icon, IconButton, PopoverMenuRow, PopoverDivider,
+    TooltipState, CustomTooltipOverlay
+} from "icons.slint";
+import {
+    NavSection, NoteKind, EditorMode, SortMode, BlockKind,
+    TagItem, SmartViewItem, NoteItem, PreviewBlock,
+    TaskRowItem, SuperBlockItem, TotpItem, SheetCellItem, SheetRowItem,
+    RevisionItem, AttachmentItem, BacklinkItem
+} from "models.slint";
+import { Sidebar } from "components/sidebar.slint";
+import { NoteList } from "components/note_list.slint";
+import { EditorPane } from "components/editor_pane.slint";
+import { SettingsModal } from "components/settings_modal.slint";
+import {
+    LockScreenOverlay, ConfirmModal, PasscodePromptModal, HistoryModal
+} from "components/modals.slint";
+
+export {
+    Theme, TooltipState, NavSection, NoteKind, EditorMode, SortMode, BlockKind,
+    TagItem, SmartViewItem, NoteItem, PreviewBlock,
+    TaskRowItem, SuperBlockItem, TotpItem, SheetCellItem, SheetRowItem,
+    RevisionItem, AttachmentItem, BacklinkItem
+}
+
+component TagIconTile inherits Rectangle {
+    in property <string> icon-key;
+    in property <bool> selected: false;
+    callback picked(string);
+
+    width: 34px;
+    height: 30px;
+    border-radius: Theme.radius-md;
+    background: root.selected
+        ? Theme.selected-bg
+        : (touch.has-hover ? Theme.hover-bg : transparent);
+    border-width: root.selected ? 1px : 0px;
+    border-color: Theme.accent;
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: Icons.tag-icon(root.icon-key, false);
+        size: 16px;
+        tint: root.selected
+            ? Theme.accent
+            : (touch.has-hover ? Theme.text-primary : Theme.text-secondary);
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(root.icon-key); }
+    }
+}
+
+component PrefsRadioRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> ascending: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.hover-bg : transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        Rectangle {
+            width: 14px;
+            height: 14px;
+            y: 7px;
+            border-radius: 7px;
+            border-width: root.selected ? 4px : 1.5px;
+            border-color: root.selected ? Theme.accent : Theme.text-muted;
+            background: Theme.editor-bg;
+        }
+
+        Text {
+            text: root.label;
+            color: root.selected ? Theme.text-primary : Theme.text-secondary;
+            font-size: 12px;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        if root.selected : Text {
+            text: root.ascending ? "↑" : "↓";
+            color: Theme.text-secondary;
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PrefsSwitchRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.hover-bg : transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        Text {
+            text: root.label;
+            color: Theme.text-primary;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        Rectangle {
+            width: 30px;
+            height: 16px;
+            y: 6px;
+            border-radius: 8px;
+            background: root.checked ? Theme.accent : Theme.elevated-bg;
+            border-width: 1px;
+            border-color: root.checked ? Theme.accent : Theme.border;
+
+            Rectangle {
+                width: 12px;
+                height: 12px;
+                y: 2px;
+                x: root.checked ? 16px : 2px;
+                border-radius: 6px;
+                background: root.checked ? #ffffff : Theme.text-muted;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PaneSplitter inherits Rectangle {
+    callback drag-started();
+    callback dragged-to(length);
+    callback drag-finished();
+    callback double-clicked();
+
+    width: 5px;
+    background: transparent;
+
+    Rectangle {
+        x: (split-touch.has-hover || split-touch.pressed) ? 1px : 2px;
+        width: (split-touch.has-hover || split-touch.pressed) ? 3px : 1px;
+        height: 100%;
+        background: (split-touch.has-hover || split-touch.pressed) ? Theme.accent : Theme.border;
+    }
+
+    split-touch := TouchArea {
+        mouse-cursor: col-resize;
+        moved => {
+            if self.pressed {
+                TooltipState.hide();
+                root.dragged-to(self.absolute-position.x + self.mouse-x);
+            }
+        }
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.drag-started();
+            } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                root.drag-finished();
+            }
+        }
+        double-clicked => {
+            root.double-clicked();
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "rnotes — Offline Standard Notes";
+    icon: Icons.app-logo;
+    no-frame: true;
+    resize-border-width: root.window-maximized ? 0px : 4px;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 860px;
+    min-height: 540px;
+    background: Theme.editor-bg;
+
+    // Layout & Pane Sizing
+    in-out property <bool> window-maximized: false;
+    property <bool> show-app-menu: false;
+    in-out property <bool> show-tag-menu: false;
+    in-out property <bool> show-list-prefs: false;
+    property <length> list-prefs-anchor-x: 420px;
+    property <bool> show-default-kind-dd: false;
+    property <bool> show-default-title-dd: false;
+    in-out property <string> tag-menu-full-name: "";
+    in-out property <string> tag-menu-display-name: "";
+    in-out property <string> tag-menu-name-draft: "";
+    in-out property <string> tag-menu-icon: "";
+    in-out property <bool> tag-menu-favorite: false;
+    in-out property <string> tag-menu-id: "";
+    in-out property <string> tag-menu-created: "";
+    in-out property <string> tag-menu-updated: "";
+    property <length> tag-menu-y: 120px;
+    in-out property <int> sidebar-width-px: 216;
+    in-out property <int> note-list-width-px: 310;
+    in-out property <bool> sidebar-collapsed: false;
+    in-out property <bool> sidebar-maximized: false;
+    in-out property <bool> note-list-collapsed: false;
+    in-out property <bool> editor-collapsed: false;
+    in-out property <bool> focus-mode: false;
+
+    // Navigation & Sidebar state
+    in-out property <NavSection> active-section: NavSection.all;
+    in-out property <string> active-tag-id: "";
+    in property <string> active-tag-icon: "";
+    in property <bool> active-tag-has-children: false;
+    in property <bool> is-search-active: false;
+    in-out property <string> active-smart-view-id: "";
+    in-out property <string> tag-filter-query: "";
+    in property <string> section-title: "Notes";
+    in property <int> all-count: 0;
+    in property <int> pinned-count: 0;
+    in property <int> starred-count: 0;
+    in property <int> archived-count: 0;
+    in property <int> untagged-count: 0;
+    in property <int> trash-count: 0;
+    in property <[TagItem]> tags: [];
+    in property <[SmartViewItem]> smart-views: [];
+    in property <string> vault-status-label: "Local Vault";
+
+    // Security & Lock State
+    in property <bool> encryption-enabled: false;
+    in property <bool> vault-locked: false;
+    in property <string> lock-error-message: "";
+
+    // Note List state
+    in property <[NoteItem]> notes: [];
+    in-out property <string> selected-note-id: "";
+    in property <int> multi-count: 0;
+    in-out property <string> search-query: "";
+    in-out property <SortMode> sort-mode: SortMode.updated;
+    in property <bool> sort-ascending: false;
+    in property <bool> compact-list: false;
+    in property <bool> show-note-preview: true;
+    in property <bool> show-note-date: true;
+    in property <bool> show-note-tags: true;
+    in property <bool> show-note-icon: true;
+    in property <bool> show-pinned: true;
+    in property <bool> show-protected: true;
+    in property <bool> show-archived: false;
+    in property <bool> show-trashed: false;
+    in property <NoteKind> default-note-kind: NoteKind.markdown;
+    in property <string> default-title-format: "datetime";
+    in property <[string]> search-filter-tags: [];
+    in property <bool> search-titles-only: false;
+    in property <bool> search-include-protected: true;
+    in property <bool> search-include-archived: false;
+    in property <bool> search-include-trashed: false;
+    in property <int> active-search-filter-count: 0;
+
+    // Editor state
+    in property <bool> has-note: true;
+    in-out property <string> note-title: "";
+    in-out property <string> note-content: "";
+    in property <NoteKind> note-kind: NoteKind.markdown;
+    in property <string> code-lang: "rust";
+    in property <styled-text> highlighted-code;
+    in property <bool> is-pinned: false;
+    in property <bool> is-starred: false;
+    in property <bool> is-archived: false;
+    in property <bool> is-trashed: false;
+    in property <bool> is-locked: false;
+    in property <bool> is-protected: false;
+    in property <bool> protected-unlocked: true;
+    in-out property <EditorMode> editor-mode: EditorMode.edit;
+    in property <[string]> note-tags: [];
+    in property <[string]> tag-suggestions: [];
+    in property <[string]> wiki-suggestions: [];
+    in-out property <string> tag-draft: "";
+    in property <[PreviewBlock]> preview-blocks: [];
+    in property <[TaskRowItem]> task-items: [];
+    in property <[SuperBlockItem]> super-blocks: [];
+    in property <[TotpItem]> totp-tokens: [];
+    in property <[SheetRowItem]> sheet-rows: [];
+    in property <[AttachmentItem]> attachments: [];
+    in property <[BacklinkItem]> backlinks: [];
+    in property <int> checklist-done: 0;
+    in property <int> checklist-total: 0;
+    in property <string> save-status: "All changes saved";
+    in property <bool> is-saving: false;
+    in property <string> stats-label: "0 words, 0 chars";
+    in property <string> updated-label: "";
+
+    // In-Note Find & Replace
+    in-out property <bool> show-find-bar: false;
+    in-out property <string> find-query: "";
+    in-out property <string> replace-query: "";
+    in property <int> find-match-count: 0;
+    in property <int> find-active-index: 0;
+
+    // Modals & Preferences state
+    in-out property <bool> show-settings: false;
+    in-out property <bool> show-history: false;
+    in property <[RevisionItem]> revisions: [];
+    in property <string> theme-preset: "clean-light";
+    in property <bool> include-subtags: true;
+    in property <int> auto-lock-minutes: 5;
+    in property <string> auto-backup-schedule: "daily";
+    in property <string> settings-feedback: "";
+
+    // Confirmation Dialog state
+    in-out property <bool> show-confirm: false;
+    in property <string> confirm-title: "";
+    in property <string> confirm-message: "";
+    in property <string> confirm-button-label: "Delete";
+
+    // Encrypted Backup Passcode Prompt state
+    in-out property <bool> show-passcode-prompt: false;
+    in property <string> prompt-title: "";
+    in property <string> prompt-subtitle: "";
+    in property <string> prompt-action-label: "Continue";
+
+    // Read-only scroll metrics (verified in headless layout tests)
+    out property <length> editor-content-height: editor-pane.editor-content-height;
+    out property <length> editor-visible-height: editor-pane.editor-visible-height;
+    out property <length> editor-scroll-y: editor-pane.editor-scroll-y;
+    out property <length> editor-input-width: editor-pane.editor-input-width;
+    out property <length> note-list-content-height: note-list-pane.list-content-height;
+    out property <length> note-list-visible-height: note-list-pane.list-visible-height;
+    out property <length> note-list-scroll-y: note-list-pane.list-scroll-y;
+
+    // ==================== Callbacks wired to Rust controller ====================
+    callback user-activity();
+    callback window-minimize();
+    callback window-toggle-maximize();
+    callback window-close();
+    callback pane-widths-changed(int, int);
+    callback sidebar-collapsed-changed(bool);
+    callback focus-mode-changed(bool);
+    callback editor-mode-changed(EditorMode);
+    callback cycle-quick-theme();
+
+    // Sidebar & Organization
+    callback select-section(NavSection);
+    callback select-tag(string);
+    callback toggle-tag-expand(string, bool);
+    callback create-empty-tag(string);
+    callback request-delete-tag(string);
+    callback rename-active-tag(string);
+    callback rename-tag(string, string);
+    callback set-tag-icon(string, string);
+    callback toggle-tag-favorite(string);
+    callback select-smart-view(string);
+    callback create-smart-view(string, string);
+    callback delete-smart-view(string);
+    callback tag-filter-edited(string);
+
+    // Note List & Multi-Select
+    callback select-note(string, bool, bool);
+    callback select-adjacent-note(int);
+    callback note-context-action(string, string);
+    callback bulk-action(string);
+    callback bulk-tag-action(string, bool);
+    callback create-default-note();
+    callback create-note-of-kind(NoteKind);
+    callback search-edited(string);
+    callback change-sort(SortMode);
+    callback toggle-sort-direction();
+    callback toggle-compact-list();
+    callback toggle-view-pref(string);
+    callback change-default-note-kind(NoteKind);
+    callback change-default-title-format(string);
+    callback reset-list-preferences();
+    callback toggle-search-titles-only();
+    callback toggle-search-include-protected();
+    callback toggle-search-include-archived();
+    callback toggle-search-include-trashed();
+    callback add-search-filter-tag(string);
+    callback remove-search-filter-tag(string);
+    callback clear-search-tag-filters();
+    callback clear-all-search-filters();
+    callback request-empty-trash();
+
+    pure function title-format-label(fmt: string) -> string {
+        if fmt == "date" { return "Current date"; }
+        if fmt == "iso" { return "ISO date (YYYY-MM-DD)"; }
+        if fmt == "empty" { return "Empty"; }
+        return "Current date and time";
+    }
+
+    // Editor & Content
+    callback title-edited(string);
+    callback content-edited(string, int);
+    callback change-note-kind(NoteKind);
+    callback change-code-lang(string);
+    callback format-selection(string, int, int);
+    callback complete-wiki-link(string, int);
+    callback find-query-edited(string);
+    callback find-step(int);
+    callback replace-current-clicked(string, string);
+    callback replace-all-clicked(string, string);
+    callback toggle-pin();
+    callback toggle-star();
+    callback toggle-archive();
+    callback toggle-lock();
+    callback toggle-protect();
+    callback unlock-protected-note(string);
+    callback duplicate-active-note();
+    callback toggle-trash();
+    callback request-delete-permanently();
+    callback toggle-checklist(int);
+    callback preview-link-clicked(string);
+    callback copy-text(string);
+    callback add-note-tag(string);
+    callback tag-draft-edited(string);
+    callback remove-note-tag(string);
+    callback jump-to-note(string);
+
+    // Specialized Editors
+    callback task-add(string);
+    callback task-toggle(string);
+    callback task-delete(string);
+    callback task-clear-completed();
+    callback super-slash(string);
+    callback super-edit-block(string, string);
+    callback super-toggle-check(string);
+    callback super-toggle-expand(string);
+    callback super-move-block(string, int);
+    callback super-delete-block(string);
+    callback totp-add(string, string, string);
+    callback totp-remove(string);
+    callback sheet-update-cell(int, int, string);
+    callback sheet-add-row();
+
+    // Revision History & Attachments
+    callback open-history();
+    callback create-snapshot-now();
+    callback restore-revision(string);
+    callback restore-revision-as-copy(string);
+    callback attach-file();
+    callback paste-clipboard-image(int) -> bool;
+    callback open-attachment(string);
+    callback insert-attachment-link(string);
+    callback delete-attachment(string);
+
+    // Security, Backups & Local Export
+    callback unlock-vault(string);
+    callback lock-vault-now();
+    callback enable-or-change-passcode(string);
+    callback disable-encryption();
+    callback change-auto-lock(int);
+    callback select-theme-preset(string);
+    callback font-size-adjusted(int);
+    callback toggle-include-subtags();
+    callback change-backup-schedule(string);
+    callback export-sn004-plain();
+    callback export-sn004-encrypted();
+    callback import-backup-json();
+    callback import-markdown-files();
+    callback export-vault-zip();
+    callback export-active-note();
+    callback export-html-article();
+
+    // Modal action dispatch
+    callback confirm-accepted();
+    callback confirm-cancelled();
+    callback passcode-prompt-submitted(string);
+    callback passcode-prompt-cancelled();
+
+    public function select-editor-range(anchor-byte: int, cursor-byte: int) {
+        editor-pane.set-editor-selection(anchor-byte, cursor-byte);
+    }
+
+    function cycle-editor-mode() {
+        if root.editor-mode == EditorMode.edit {
+            root.editor-mode = EditorMode.split;
+        } else if root.editor-mode == EditorMode.split {
+            root.editor-mode = EditorMode.preview;
+        } else {
+            root.editor-mode = EditorMode.edit;
+        }
+        root.editor-mode-changed(root.editor-mode);
+    }
+
+    function flip-focus-mode() {
+        TooltipState.hide();
+        root.focus-mode = !root.focus-mode;
+        root.focus-mode-changed(root.focus-mode);
+    }
+
+    function flip-sidebar() {
+        TooltipState.hide();
+        if root.sidebar-maximized {
+            root.sidebar-maximized = false;
+            root.sidebar-collapsed = false;
+        } else {
+            root.sidebar-collapsed = !root.sidebar-collapsed;
+        }
+        root.sidebar-collapsed-changed(root.sidebar-collapsed);
+    }
+
+    key-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        capture-key-pressed(event) => {
+            root.user-activity();
+
+            if root.vault-locked {
+                return reject;
+            }
+
+            if event.text == Key.Escape {
+                TooltipState.hide();
+                if root.show-confirm {
+                    root.confirm-cancelled();
+                    return accept;
+                }
+                if root.show-passcode-prompt {
+                    root.passcode-prompt-cancelled();
+                    return accept;
+                }
+                if root.show-history {
+                    root.show-history = false;
+                    return accept;
+                }
+                if root.show-settings {
+                    root.show-settings = false;
+                    return accept;
+                }
+                if root.show-find-bar {
+                    root.show-find-bar = false;
+                    return accept;
+                }
+                if root.show-app-menu {
+                    root.show-app-menu = false;
+                    return accept;
+                }
+                if root.show-tag-menu {
+                    root.show-tag-menu = false;
+                    return accept;
+                }
+                if root.show-list-prefs {
+                    root.show-list-prefs = false;
+                    root.show-default-kind-dd = false;
+                    root.show-default-title-dd = false;
+                    return accept;
+                }
+                sidebar-pane.cancel-add-tag();
+            }
+
+            if event.modifiers.alt && !event.modifiers.control {
+                if event.text == Key.UpArrow {
+                    root.select-adjacent-note(-1);
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    root.select-adjacent-note(1);
+                    return accept;
+                }
+            }
+
+            if event.text == Key.F11 || (event.modifiers.alt && event.modifiers.shift && (event.text == "F" || event.text == "f")) {
+                root.flip-focus-mode();
+                return accept;
+            }
+
+            if event.modifiers.control && event.modifiers.shift {
+                if event.text == "P" || event.text == "p" {
+                    root.cycle-editor-mode();
+                    return accept;
+                }
+                if event.text == "F" || event.text == "f" {
+                    if root.focus-mode {
+                        root.focus-mode = false;
+                        root.focus-mode-changed(false);
+                    }
+                    root.sidebar-maximized = false;
+                    root.note-list-collapsed = false;
+                    note-list-pane.focus-search();
+                    return accept;
+                }
+            }
+
+            if event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt {
+                if event.text == "n" || event.text == "N" {
+                    root.sidebar-maximized = false;
+                    root.editor-collapsed = false;
+                    root.create-default-note();
+                    return accept;
+                }
+                if event.text == "k" || event.text == "K" {
+                    if root.focus-mode {
+                        root.focus-mode = false;
+                        root.focus-mode-changed(false);
+                    }
+                    root.sidebar-maximized = false;
+                    root.note-list-collapsed = false;
+                    note-list-pane.focus-search();
+                    return accept;
+                }
+                if event.text == "f" || event.text == "F" {
+                    root.show-find-bar = !root.show-find-bar;
+                    if root.show-find-bar {
+                        editor-pane.focus-find-input();
+                    }
+                    return accept;
+                }
+                if event.text == "l" || event.text == "L" {
+                    if root.encryption-enabled {
+                        root.lock-vault-now();
+                        return accept;
+                    }
+                }
+                if event.text == "\\" {
+                    root.flip-sidebar();
+                    return accept;
+                }
+                if event.text == "," {
+                    root.show-settings = !root.show-settings;
+                    return accept;
+                }
+                if event.text == "=" || event.text == "+" {
+                    root.font-size-adjusted(1);
+                    return accept;
+                }
+                if event.text == "-" {
+                    root.font-size-adjusted(-1);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            // Integrated Standard Notes Top Titlebar (≡ Menu + Drag/Double-Click Area + Window Controls)
+            Rectangle {
+                height: 30px;
+                background: Theme.sidebar-bg;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 4px;
+                    spacing: 4px;
+
+                    // Left `≡` App Menu Trigger
+                    Rectangle {
+                        private property <int> tooltip-token: 0;
+                        width: 28px;
+                        height: 24px;
+                        y: 3px;
+                        border-radius: Theme.radius-sm;
+                        background: root.show-app-menu
+                            ? Theme.selected-bg
+                            : (menu-touch.has-hover ? Theme.hover-bg : transparent);
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2.5px;
+                            padding-left: 8px;
+                            padding-right: 8px;
+
+                            Rectangle { height: 1.5px; border-radius: 1px; background: Theme.text-secondary; }
+                            Rectangle { height: 1.5px; border-radius: 1px; background: Theme.text-secondary; }
+                            Rectangle { height: 1.5px; border-radius: 1px; background: Theme.text-secondary; }
+                        }
+
+                        menu-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            changed has-hover => {
+                                if self.has-hover && !self.pressed {
+                                    parent.tooltip-token = TooltipState.show(
+                                        "App menu",
+                                        "",
+                                        self.absolute-position.x,
+                                        self.absolute-position.y,
+                                        self.width,
+                                        self.height,
+                                        0
+                                    );
+                                } else {
+                                    TooltipState.hide-token(parent.tooltip-token);
+                                }
+                            }
+                            changed pressed => {
+                                if self.pressed { TooltipState.hide(); }
+                            }
+                            clicked => {
+                                TooltipState.hide();
+                                root.show-app-menu = !root.show-app-menu;
+                            }
+                        }
+                    }
+
+                    // Draggable & Double-Click-to-Maximize Titlebar Area
+                    WindowMoveArea {
+                        horizontal-stretch: 1;
+                        height: 100%;
+
+                        TouchArea {
+                            double-clicked => { root.window-toggle-maximize(); }
+                        }
+                    }
+
+                    // Right Window Controls (Minimize, Maximize/Restore, Close) — below 4px resize border
+                    HorizontalLayout {
+                        spacing: 2px;
+                        padding-top: root.window-maximized ? 2px : 4px;
+                        padding-bottom: 1px;
+
+                        Rectangle {
+                            private property <int> tooltip-token: 0;
+                            width: 30px;
+                            height: 25px;
+                            border-radius: Theme.radius-sm;
+                            background: min-touch.has-hover ? Theme.hover-bg : transparent;
+
+                            Rectangle {
+                                x: 10px;
+                                y: 12px;
+                                width: 10px;
+                                height: 1.5px;
+                                border-radius: 1px;
+                                background: Theme.text-secondary;
+                            }
+
+                            min-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                changed has-hover => {
+                                    if self.has-hover && !self.pressed {
+                                        parent.tooltip-token = TooltipState.show(
+                                            "Minimize",
+                                            "",
+                                            self.absolute-position.x,
+                                            self.absolute-position.y,
+                                            self.width,
+                                            self.height,
+                                            0
+                                        );
+                                    } else {
+                                        TooltipState.hide-token(parent.tooltip-token);
+                                    }
+                                }
+                                changed pressed => {
+                                    if self.pressed { TooltipState.hide(); }
+                                }
+                                clicked => {
+                                    TooltipState.hide();
+                                    root.window-minimize();
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            private property <int> tooltip-token: 0;
+                            width: 30px;
+                            height: 25px;
+                            border-radius: Theme.radius-sm;
+                            background: max-touch.has-hover ? Theme.hover-bg : transparent;
+
+                            Icon {
+                                x: 9px;
+                                y: 6.5px;
+                                source: root.window-maximized ? Icons.minimize : Icons.maximize;
+                                size: 12px;
+                                tint: Theme.text-secondary;
+                            }
+
+                            max-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                changed has-hover => {
+                                    if self.has-hover && !self.pressed {
+                                        parent.tooltip-token = TooltipState.show(
+                                            root.window-maximized ? "Restore window" : "Maximize window",
+                                            "",
+                                            self.absolute-position.x,
+                                            self.absolute-position.y,
+                                            self.width,
+                                            self.height,
+                                            0
+                                        );
+                                    } else {
+                                        TooltipState.hide-token(parent.tooltip-token);
+                                    }
+                                }
+                                changed pressed => {
+                                    if self.pressed { TooltipState.hide(); }
+                                }
+                                clicked => {
+                                    TooltipState.hide();
+                                    root.window-toggle-maximize();
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            private property <int> tooltip-token: 0;
+                            width: 30px;
+                            height: 25px;
+                            border-radius: Theme.radius-sm;
+                            background: close-touch.has-hover ? Theme.danger : transparent;
+
+                            Icon {
+                                x: 9px;
+                                y: 6.5px;
+                                source: Icons.close;
+                                size: 12px;
+                                tint: close-touch.has-hover ? #ffffff : Theme.text-secondary;
+                            }
+
+                            close-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                changed has-hover => {
+                                    if self.has-hover && !self.pressed {
+                                        parent.tooltip-token = TooltipState.show(
+                                            "Close",
+                                            "",
+                                            self.absolute-position.x,
+                                            self.absolute-position.y,
+                                            self.width,
+                                            self.height,
+                                            0
+                                        );
+                                    } else {
+                                        TooltipState.hide-token(parent.tooltip-token);
+                                    }
+                                }
+                                changed pressed => {
+                                    if self.pressed { TooltipState.hide(); }
+                                }
+                                clicked => {
+                                    TooltipState.hide();
+                                    root.window-close();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+
+            workspace := Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+
+                property <length> splitter-w: 5px;
+                property <bool> sb-dragging: false;
+                property <length> sb-target-w: root.focus-mode
+                    ? 0px
+                    : (root.sidebar-collapsed
+                        ? 44px
+                        : (root.sidebar-maximized
+                            ? max(44px, self.width - self.splitter-w)
+                            : max(72px, min(root.sidebar-width-px * 1px, max(72px, self.width - self.splitter-w)))));
+                property <length> sb-anim-w: self.sb-target-w;
+                animate sb-anim-w { duration: 180ms; easing: ease-in-out; }
+                property <length> sb-w: self.sb-dragging ? self.sb-target-w : self.sb-anim-w;
+                property <length> rem-after-sb: root.focus-mode ? self.width : max(0px, self.width - self.sb-w - self.splitter-w);
+                property <bool> show-right-panes: !root.focus-mode && self.rem-after-sb > self.splitter-w;
+                property <length> avail-nl-ed: self.show-right-panes ? (self.rem-after-sb - self.splitter-w) : 0px;
+                property <length> nl-w: !self.show-right-panes
+                    ? 0px
+                    : (root.note-list-collapsed
+                        ? 0px
+                        : (root.editor-collapsed
+                            ? self.avail-nl-ed
+                            : min(max(120px, root.note-list-width-px * 1px), self.avail-nl-ed)));
+                property <length> nl-x: self.sb-w + self.splitter-w;
+                property <length> ed-x: root.focus-mode ? 0px : (self.nl-x + self.nl-w + self.splitter-w);
+                property <length> ed-w: root.focus-mode ? self.width : max(0px, self.width - self.ed-x);
+
+                // Keep Sidebar mounted (`visible` instead of `if`) so inline tag/search `.focus()` is always in scope
+                sidebar-pane := Sidebar {
+                    x: 0px;
+                    y: 0px;
+                    width: workspace.sb-w;
+                    height: 100%;
+                    visible: !root.focus-mode;
+                    collapsed: root.sidebar-collapsed;
+                    custom-width: workspace.sb-w;
+                    active-section: root.active-section;
+                    active-tag-id: root.active-tag-id;
+                    active-smart-view-id: root.active-smart-view-id;
+                    active-tag-menu-name: root.show-tag-menu ? root.tag-menu-full-name : "";
+                    tag-filter-query <=> root.tag-filter-query;
+                    all-count: root.all-count;
+                    pinned-count: root.pinned-count;
+                    starred-count: root.starred-count;
+                    archived-count: root.archived-count;
+                    untagged-count: root.untagged-count;
+                    trash-count: root.trash-count;
+                    tags: root.tags;
+                    smart-views: root.smart-views;
+
+                    select-section(sec) => { root.select-section(sec); }
+                    select-tag(tag-id) => { root.select-tag(tag-id); }
+                    toggle-tag-expand(tag-name, exp) => { root.toggle-tag-expand(tag-name, exp); }
+                    create-empty-tag(raw) => { root.create-empty-tag(raw); }
+                    request-delete-tag(tag-name) => { root.request-delete-tag(tag-name); }
+                    open-tag-options(tag, row-y) => {
+                        root.show-app-menu = false;
+                        root.tag-menu-full-name = tag.full-name;
+                        root.tag-menu-display-name = tag.display-name;
+                        root.tag-menu-name-draft = tag.display-name;
+                        root.tag-menu-icon = tag.icon;
+                        root.tag-menu-favorite = tag.favorite;
+                        root.tag-menu-id = tag.id;
+                        root.tag-menu-created = tag.created-label;
+                        root.tag-menu-updated = tag.updated-label;
+                        root.tag-menu-y = row-y;
+                        root.show-tag-menu = true;
+                    }
+                    select-smart-view(id) => { root.select-smart-view(id); }
+                    create-smart-view(name, dsl) => { root.create-smart-view(name, dsl); }
+                    delete-smart-view(id) => { root.delete-smart-view(id); }
+                    tag-filter-edited(q) => { root.tag-filter-edited(q); }
+                    collapse-sidebar => { root.flip-sidebar(); }
+                    expand-sidebar => {
+                        root.sidebar-maximized = false;
+                        if root.sidebar-collapsed {
+                            root.flip-sidebar();
+                        }
+                    }
+                }
+
+                // Keep NoteList mounted (`visible` instead of `if`) so `note-list-pane.focus-search()` is always accessible
+                note-list-pane := NoteList {
+                    x: workspace.nl-x;
+                    y: 0px;
+                    width: workspace.nl-w;
+                    height: 100%;
+                    visible: workspace.show-right-panes && workspace.nl-w > 0px;
+                    custom-width: workspace.nl-w;
+                    active-section: root.active-section;
+                    active-tag-icon: root.active-tag-icon;
+                    active-tag-has-children: root.active-tag-has-children;
+                    is-search-active: root.is-search-active;
+                    section-title: root.section-title;
+                    notes: root.notes;
+                    selected-note-id: root.selected-note-id;
+                    multi-count: root.multi-count;
+                    search-query <=> root.search-query;
+                    is-trash-view: root.active-section == NavSection.trash;
+                    is-tag-view: root.active-section == NavSection.tag;
+                    sort-mode: root.sort-mode;
+                    sort-ascending: root.sort-ascending;
+                    compact-list: root.compact-list;
+                    show-note-preview: root.show-note-preview;
+                    show-note-date: root.show-note-date;
+                    show-note-tags: root.show-note-tags;
+                    show-note-icon: root.show-note-icon;
+                    prefs-open: root.show-list-prefs;
+                    all-tags: root.tags;
+                    search-filter-tags: root.search-filter-tags;
+                    search-titles-only: root.search-titles-only;
+                    search-include-protected: root.search-include-protected;
+                    search-include-archived: root.search-include-archived;
+                    search-include-trashed: root.search-include-trashed;
+                    active-search-filter-count: root.active-search-filter-count;
+
+                    select-note(id, ctrl, shift) => { root.select-note(id, ctrl, shift); }
+                    note-context-action(id, act) => { root.note-context-action(id, act); }
+                    bulk-action(act) => { root.bulk-action(act); }
+                    bulk-tag-action(raw-tag, is-rm) => { root.bulk-tag-action(raw-tag, is-rm); }
+                    create-default-note => {
+                        root.sidebar-maximized = false;
+                        root.editor-collapsed = false;
+                        root.create-default-note();
+                    }
+                    create-note-of-kind(k) => {
+                        root.sidebar-maximized = false;
+                        root.editor-collapsed = false;
+                        root.create-note-of-kind(k);
+                    }
+                    search-edited(q) => { root.search-edited(q); }
+                    toggle-prefs-menu(ax) => {
+                        root.show-app-menu = false;
+                        root.show-tag-menu = false;
+                        root.list-prefs-anchor-x = ax;
+                        root.show-default-kind-dd = false;
+                        root.show-default-title-dd = false;
+                        root.show-list-prefs = !root.show-list-prefs;
+                    }
+                    toggle-search-titles-only => { root.toggle-search-titles-only(); }
+                    toggle-search-include-protected => { root.toggle-search-include-protected(); }
+                    toggle-search-include-archived => { root.toggle-search-include-archived(); }
+                    toggle-search-include-trashed => { root.toggle-search-include-trashed(); }
+                    add-search-filter-tag(t) => { root.add-search-filter-tag(t); }
+                    remove-search-filter-tag(t) => { root.remove-search-filter-tag(t); }
+                    clear-search-tag-filters => { root.clear-search-tag-filters(); }
+                    clear-all-search-filters => { root.clear-all-search-filters(); }
+                    request-empty-trash => { root.request-empty-trash(); }
+                    rename-active-tag(new-name) => { root.rename-active-tag(new-name); }
+                }
+
+                // Splitter 1: Always mounted when not in focus-mode (even when collapsed to 44px rail or maximized)
+                if !root.focus-mode : PaneSplitter {
+                    x: workspace.sb-w;
+                    y: 0px;
+                    height: 100%;
+
+                    drag-started => {
+                        workspace.sb-dragging = true;
+                    }
+                    dragged-to(cx) => {
+                        if cx < 72px {
+                            root.sidebar-collapsed = true;
+                            root.sidebar-maximized = false;
+                        } else if cx >= workspace.width - 50px {
+                            root.sidebar-collapsed = false;
+                            root.sidebar-maximized = true;
+                        } else {
+                            root.sidebar-collapsed = false;
+                            root.sidebar-maximized = false;
+                            root.sidebar-width-px = round(cx / 1px);
+                        }
+                    }
+                    drag-finished => {
+                        workspace.sb-dragging = false;
+                        if !root.sidebar-collapsed && !root.sidebar-maximized && root.sidebar-width-px < 96 {
+                            root.sidebar-collapsed = true;
+                        }
+                        root.sidebar-collapsed-changed(root.sidebar-collapsed);
+                        root.pane-widths-changed(root.sidebar-width-px, root.note-list-width-px);
+                    }
+                    double-clicked => {
+                        workspace.sb-dragging = false;
+                        root.sidebar-maximized = false;
+                        if root.sidebar-collapsed {
+                            root.sidebar-collapsed = false;
+                            root.sidebar-width-px = 216;
+                        } else {
+                            root.sidebar-collapsed = true;
+                        }
+                        root.sidebar-collapsed-changed(root.sidebar-collapsed);
+                        root.pane-widths-changed(root.sidebar-width-px, root.note-list-width-px);
+                    }
+                }
+
+                // Splitter 2: NoteList <-> EditorPane
+                if workspace.show-right-panes : PaneSplitter {
+                    x: workspace.nl-x + workspace.nl-w;
+                    y: 0px;
+                    height: 100%;
+
+                    dragged-to(cx) => {
+                        if (cx - workspace.nl-x) < 80px {
+                            root.note-list-collapsed = true;
+                            root.editor-collapsed = false;
+                        } else if (cx - workspace.nl-x) >= workspace.avail-nl-ed - 80px {
+                            root.note-list-collapsed = false;
+                            root.editor-collapsed = true;
+                        } else {
+                            root.note-list-collapsed = false;
+                            root.editor-collapsed = false;
+                            root.note-list-width-px = round((cx - workspace.nl-x) / 1px);
+                        }
+                    }
+                    drag-finished => {
+                        root.pane-widths-changed(root.sidebar-width-px, root.note-list-width-px);
+                    }
+                    double-clicked => {
+                        root.note-list-collapsed = false;
+                        root.editor-collapsed = false;
+                        root.note-list-width-px = 310;
+                        root.pane-widths-changed(root.sidebar-width-px, 310);
+                    }
+                }
+
+                // Keep EditorPane mounted (`visible` instead of `if`) so `md-input` / `find-input` stay in scope
+                editor-pane := EditorPane {
+                    x: workspace.ed-x;
+                    y: 0px;
+                    width: workspace.ed-w;
+                    height: 100%;
+                    visible: workspace.ed-w > 0px;
+                    has-note: root.has-note;
+                    note-id: root.selected-note-id;
+                    note-title <=> root.note-title;
+                    note-content <=> root.note-content;
+                    note-kind: root.note-kind;
+                    code-lang: root.code-lang;
+                    highlighted-code: root.highlighted-code;
+                    is-pinned: root.is-pinned;
+                    is-starred: root.is-starred;
+                    is-archived: root.is-archived;
+                    is-trashed: root.is-trashed;
+                    is-locked: root.is-locked;
+                    is-protected: root.is-protected;
+                    protected-unlocked: root.protected-unlocked;
+                    focus-mode: root.focus-mode;
+                    editor-mode: root.editor-mode;
+                    note-tags: root.note-tags;
+                    tag-suggestions: root.tag-suggestions;
+                    wiki-suggestions: root.wiki-suggestions;
+                    tag-draft <=> root.tag-draft;
+                    preview-blocks: root.preview-blocks;
+                    task-items: root.task-items;
+                    super-blocks: root.super-blocks;
+                    totp-tokens: root.totp-tokens;
+                    sheet-rows: root.sheet-rows;
+                    attachments: root.attachments;
+                    backlinks: root.backlinks;
+                    checklist-done: root.checklist-done;
+                    checklist-total: root.checklist-total;
+                    save-status: root.save-status;
+                    is-saving: root.is-saving;
+                    stats-label: root.stats-label;
+                    updated-label: root.updated-label;
+                    show-find-bar <=> root.show-find-bar;
+                    find-query <=> root.find-query;
+                    replace-query <=> root.replace-query;
+                    find-match-count: root.find-match-count;
+                    find-active-index: root.find-active-index;
+
+                    title-edited(t) => { root.title-edited(t); }
+                    content-edited(c, cur) => { root.content-edited(c, cur); }
+                    change-mode(m) => {
+                        root.editor-mode = m;
+                        root.editor-mode-changed(m);
+                    }
+                    change-note-kind(k) => { root.change-note-kind(k); }
+                    change-code-lang(l) => { root.change-code-lang(l); }
+                    format-selection(kind, anc, cur) => { root.format-selection(kind, anc, cur); }
+                    complete-wiki-link(t, cur) => { root.complete-wiki-link(t, cur); }
+                    find-query-edited(q) => { root.find-query-edited(q); }
+                    find-step(delta) => { root.find-step(delta); }
+                    replace-current-clicked(f, r) => { root.replace-current-clicked(f, r); }
+                    replace-all-clicked(f, r) => { root.replace-all-clicked(f, r); }
+                    toggle-pin => { root.toggle-pin(); }
+                    toggle-star => { root.toggle-star(); }
+                    toggle-archive => { root.toggle-archive(); }
+                    toggle-lock => { root.toggle-lock(); }
+                    toggle-protect => { root.toggle-protect(); }
+                    unlock-protected-note(pw) => { root.unlock-protected-note(pw); }
+                    duplicate-active-note => { root.duplicate-active-note(); }
+                    open-history => { root.open-history(); }
+                    attach-file => { root.attach-file(); }
+                    paste-clipboard-image(cur) => { return root.paste-clipboard-image(cur); }
+                    open-attachment(id) => { root.open-attachment(id); }
+                    insert-attachment-link(id) => { root.insert-attachment-link(id); }
+                    delete-attachment(id) => { root.delete-attachment(id); }
+                    toggle-trash => { root.toggle-trash(); }
+                    request-delete-permanently => { root.request-delete-permanently(); }
+                    toggle-focus => { root.flip-focus-mode(); }
+                    toggle-checklist(byte-off) => { root.toggle-checklist(byte-off); }
+                    preview-link-clicked(url) => { root.preview-link-clicked(url); }
+                    copy-text(txt) => { root.copy-text(txt); }
+                    add-note-tag(raw) => { root.add-note-tag(raw); }
+                    tag-draft-edited(d) => { root.tag-draft-edited(d); }
+                    remove-note-tag(tag) => { root.remove-note-tag(tag); }
+                    filter-by-tag(tag) => { root.select-tag(tag); }
+                    jump-to-note(id) => { root.jump-to-note(id); }
+                    export-active-note => { root.export-active-note(); }
+                    export-html-article => { root.export-html-article(); }
+
+                    task-add(txt) => { root.task-add(txt); }
+                    task-toggle(id) => { root.task-toggle(id); }
+                    task-delete(id) => { root.task-delete(id); }
+                    task-clear-completed => { root.task-clear-completed(); }
+                    super-slash(cmd) => { root.super-slash(cmd); }
+                    super-edit-block(id, txt) => { root.super-edit-block(id, txt); }
+                    super-toggle-check(id) => { root.super-toggle-check(id); }
+                    super-toggle-expand(id) => { root.super-toggle-expand(id); }
+                    super-move-block(id, delta) => { root.super-move-block(id, delta); }
+                    super-delete-block(id) => { root.super-delete-block(id); }
+                    totp-add(iss, acc, sec) => { root.totp-add(iss, acc, sec); }
+                    totp-remove(id) => { root.totp-remove(id); }
+                    sheet-update-cell(r, c, v) => { root.sheet-update-cell(r, c, v); }
+                    sheet-add-row => { root.sheet-add-row(); }
+                }
+            }
+
+            // Full-width bottom status bar divider
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+
+            // Unified Standard Notes Offline Bottom Status Bar
+            Rectangle {
+                height: 28px;
+                background: Theme.sidebar-bg;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 12px;
+                    spacing: 6px;
+
+                    IconButton {
+                        y: 3px;
+                        icon: Icons.settings;
+                        btn-size: 22px;
+                        icon-size: 13px;
+                        tooltip: "Preferences";
+                        tooltip-shortcut: "Ctrl+,";
+                        clicked => { root.show-settings = true; }
+                    }
+
+                    IconButton {
+                        y: 3px;
+                        icon: Icons.palette;
+                        btn-size: 22px;
+                        icon-size: 13px;
+                        tooltip: "Switch theme";
+                        clicked => { root.cycle-quick-theme(); }
+                    }
+
+                    if root.encryption-enabled : IconButton {
+                        y: 3px;
+                        icon: Icons.lock;
+                        btn-size: 22px;
+                        icon-size: 13px;
+                        tooltip: "Lock vault";
+                        tooltip-shortcut: "Ctrl+L";
+                        clicked => { root.lock-vault-now(); }
+                    }
+
+                    Rectangle {
+                        height: 20px;
+                        y: 4px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.elevated-bg;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 7px;
+                            spacing: 5px;
+
+                            Rectangle {
+                                width: 11px;
+                                Icon {
+                                    source: Icons.shield;
+                                    size: 11px;
+                                    tint: root.encryption-enabled ? Theme.success : Theme.accent;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                            }
+
+                            Text {
+                                text: root.vault-status-label;
+                                color: Theme.text-secondary;
+                                font-size: 10px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    if root.has-note : Text {
+                        text: root.save-status;
+                        color: root.is-saving ? Theme.text-secondary : Theme.success;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    if root.has-note : Text {
+                        text: "·";
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    if root.has-note : Text {
+                        text: root.stats-label;
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    if root.has-note : Text {
+                        text: "·";
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 5px;
+
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            y: 11px;
+                            border-radius: 3px;
+                            background: Theme.success;
+                        }
+
+                        Text {
+                            text: "Offline";
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Top-Left `≡` App Menu Popover
+        if root.show-app-menu : TouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => { root.show-app-menu = false; }
+        }
+
+        if root.show-app-menu : Rectangle {
+            x: 8px;
+            y: 34px;
+            width: 214px;
+            height: app-menu-col.preferred-height;
+            border-radius: Theme.radius-lg;
+            background: Theme.editor-bg;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000030;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            app-menu-col := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+
+                PopoverMenuRow {
+                    icon: Icons.plus;
+                    label: "New Note";
+                    hint: "Ctrl+N";
+                    clicked => {
+                        root.show-app-menu = false;
+                        root.sidebar-maximized = false;
+                        root.editor-collapsed = false;
+                        root.create-default-note();
+                    }
+                }
+                PopoverMenuRow {
+                    icon: Icons.sidebar;
+                    label: "Toggle Sidebar";
+                    hint: "Ctrl+\\";
+                    clicked => {
+                        root.show-app-menu = false;
+                        root.flip-sidebar();
+                    }
+                }
+                PopoverMenuRow {
+                    icon: Icons.palette;
+                    label: "Switch Light / Dark";
+                    clicked => {
+                        root.show-app-menu = false;
+                        root.cycle-quick-theme();
+                    }
+                }
+                PopoverMenuRow {
+                    icon: Icons.maximize;
+                    label: "Focus Mode";
+                    hint: "F11";
+                    clicked => {
+                        root.show-app-menu = false;
+                        root.flip-focus-mode();
+                    }
+                }
+                PopoverMenuRow {
+                    icon: Icons.settings;
+                    label: "Preferences";
+                    hint: "Ctrl+,";
+                    clicked => {
+                        root.show-app-menu = false;
+                        root.show-settings = true;
+                    }
+                }
+
+                PopoverDivider {}
+
+                PopoverMenuRow {
+                    icon: Icons.close;
+                    label: "Quit rnotes";
+                    danger: true;
+                    clicked => {
+                        root.show-app-menu = false;
+                        root.window-close();
+                    }
+                }
+            }
+        }
+
+        // Floating Popover: Standard Notes Tag Options (`...` on tag row)
+        if root.show-tag-menu : TouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => {
+                if root.tag-menu-name-draft != root.tag-menu-display-name && root.tag-menu-name-draft != "" {
+                    root.rename-tag(root.tag-menu-full-name, root.tag-menu-name-draft);
+                }
+                root.show-tag-menu = false;
+            }
+        }
+
+        if root.show-tag-menu : Rectangle {
+            x: 12px;
+            y: max(38px, min(root.tag-menu-y + 28px, root.height - self.height - 34px));
+            width: 268px;
+            height: tag-menu-col.preferred-height;
+            border-radius: Theme.radius-lg;
+            background: Theme.editor-bg;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 18px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000038;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            tag-menu-col := VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                Text {
+                    text: "Name";
+                    color: Theme.text-primary;
+                    font-size: 12px;
+                    font-weight: 700;
+                }
+
+                Rectangle {
+                    height: 32px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.list-bg;
+                    border-width: 1px;
+                    border-color: tag-name-edit.has-focus ? Theme.accent : Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+
+                        tag-name-edit := TextInput {
+                            text <=> root.tag-menu-name-draft;
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            accepted => {
+                                if self.text != "" {
+                                    root.rename-tag(root.tag-menu-full-name, self.text);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 22px;
+                    spacing: 12px;
+
+                    Text {
+                        text: "Icon";
+                        color: Theme.accent;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        height: 22px;
+                        horizontal-stretch: 0;
+                        border-radius: Theme.radius-sm;
+                        background: reset-touch.has-hover ? Theme.hover-bg : transparent;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+
+                            Text {
+                                text: "Reset";
+                                color: Theme.text-secondary;
+                                font-size: 12px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        reset-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.tag-menu-icon = "";
+                                root.set-tag-icon(root.tag-menu-full-name, "");
+                            }
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+                }
+
+                VerticalLayout {
+                    spacing: 4px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for key in ["hashtag", "folder", "notes", "star", "pin", "tasks"] : TagIconTile {
+                            icon-key: key;
+                            selected: root.tag-menu-icon == key;
+                            picked(k) => {
+                                root.tag-menu-icon = k;
+                                root.set-tag-icon(root.tag-menu-full-name, k);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for key in ["check", "check-circle", "code", "markdown", "spreadsheet", "super-doc"] : TagIconTile {
+                            icon-key: key;
+                            selected: root.tag-menu-icon == key;
+                            picked(k) => {
+                                root.tag-menu-icon = k;
+                                root.set-tag-icon(root.tag-menu-full-name, k);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for key in ["shield", "lock", "paperclip", "link", "globe", "archive"] : TagIconTile {
+                            icon-key: key;
+                            selected: root.tag-menu-icon == key;
+                            picked(k) => {
+                                root.tag-menu-icon = k;
+                                root.set-tag-icon(root.tag-menu-full-name, k);
+                            }
+                        }
+                    }
+                }
+
+                PopoverDivider {}
+
+                VerticalLayout {
+                    spacing: 2px;
+
+                    PopoverMenuRow {
+                        icon: root.tag-menu-favorite ? Icons.star-filled : Icons.star;
+                        label: root.tag-menu-favorite ? "Unfavorite" : "Favorite";
+                        checked: root.tag-menu-favorite;
+                        clicked => {
+                            root.tag-menu-favorite = !root.tag-menu-favorite;
+                            root.toggle-tag-favorite(root.tag-menu-full-name);
+                        }
+                    }
+
+                    PopoverMenuRow {
+                        icon: Icons.plus;
+                        label: "Add subtag";
+                        clicked => {
+                            let target-parent = root.tag-menu-full-name;
+                            root.show-tag-menu = false;
+                            sidebar-pane.start-add-tag(target-parent);
+                        }
+                    }
+
+                    PopoverMenuRow {
+                        icon: Icons.trash;
+                        label: "Delete";
+                        danger: true;
+                        clicked => {
+                            let target-tag = root.tag-menu-full-name;
+                            root.show-tag-menu = false;
+                            root.request-delete-tag(target-tag);
+                        }
+                    }
+                }
+
+                PopoverDivider {}
+
+                VerticalLayout {
+                    spacing: 3px;
+
+                    if root.tag-menu-updated != "" : Text {
+                        text: "Last modified: " + root.tag-menu-updated;
+                        color: Theme.text-muted;
+                        font-size: 10.5px;
+                        overflow: elide;
+                    }
+
+                    if root.tag-menu-created != "" : Text {
+                        text: "Created: " + root.tag-menu-created;
+                        color: Theme.text-muted;
+                        font-size: 10.5px;
+                        overflow: elide;
+                    }
+
+                    if root.tag-menu-id != "" : Text {
+                        text: "Tag ID: " + root.tag-menu-id;
+                        color: Theme.text-muted;
+                        font-size: 10.5px;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        // Floating Popover: NoteList Preferences (`Sort & preferences`)
+        if root.show-list-prefs : TouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => {
+                root.show-list-prefs = false;
+                root.show-default-kind-dd = false;
+                root.show-default-title-dd = false;
+            }
+        }
+
+        if root.show-list-prefs : Rectangle {
+            x: max(12px, min(root.list-prefs-anchor-x - 190px, root.width - self.width - 12px));
+            y: max(38px, min(78px, root.height - self.height - 34px));
+            width: 276px;
+            height: min(root.height - 76px, list-prefs-col.preferred-height);
+            border-radius: Theme.radius-lg;
+            background: Theme.editor-bg;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 18px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000038;
+            clip: true;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
+            }
+
+            list-prefs-scroll := AppScrollView {
+                width: 100%;
+                height: 100%;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, list-prefs-col.preferred-height);
+
+                list-prefs-col := VerticalLayout {
+                width: list-prefs-scroll.visible-width;
+                padding: 12px;
+                spacing: 6px;
+
+                // Header: PREFERENCES FOR Global + Reset
+                Text {
+                    text: "PREFERENCES FOR";
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.7px;
+                }
+
+                HorizontalLayout {
+                    height: 24px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        height: 22px;
+                        horizontal-stretch: 0;
+                        border-radius: 11px;
+                        background: Theme.accent;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+
+                            Text {
+                                text: "Global";
+                                color: Theme.accent-text;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    Rectangle {
+                        height: 22px;
+                        horizontal-stretch: 0;
+                        border-radius: Theme.radius-sm;
+                        background: lp-reset.has-hover ? Theme.hover-bg : transparent;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+
+                            Text {
+                                text: "Reset";
+                                color: Theme.text-secondary;
+                                font-size: 11.5px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        lp-reset := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.show-default-kind-dd = false;
+                                root.show-default-title-dd = false;
+                                root.reset-list-preferences();
+                            }
+                        }
+                    }
+                }
+
+                PopoverDivider {}
+
+                // SORT BY
+                Text {
+                    text: "SORT BY";
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.7px;
+                }
+
+                VerticalLayout {
+                    spacing: 1px;
+
+                    PrefsRadioRow {
+                        label: "Date modified";
+                        selected: root.sort-mode == SortMode.updated;
+                        ascending: root.sort-ascending;
+                        clicked => {
+                            if root.sort-mode == SortMode.updated {
+                                root.toggle-sort-direction();
+                            } else {
+                                root.change-sort(SortMode.updated);
+                            }
+                        }
+                    }
+                    PrefsRadioRow {
+                        label: "Creation date";
+                        selected: root.sort-mode == SortMode.created;
+                        ascending: root.sort-ascending;
+                        clicked => {
+                            if root.sort-mode == SortMode.created {
+                                root.toggle-sort-direction();
+                            } else {
+                                root.change-sort(SortMode.created);
+                            }
+                        }
+                    }
+                    PrefsRadioRow {
+                        label: "Title";
+                        selected: root.sort-mode == SortMode.title;
+                        ascending: root.sort-ascending;
+                        clicked => {
+                            if root.sort-mode == SortMode.title {
+                                root.toggle-sort-direction();
+                            } else {
+                                root.change-sort(SortMode.title);
+                            }
+                        }
+                    }
+                }
+
+                PopoverDivider {}
+
+                // VIEW
+                Text {
+                    text: "VIEW";
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.7px;
+                }
+
+                VerticalLayout {
+                    spacing: 1px;
+
+                    PrefsSwitchRow {
+                        label: "Show note preview";
+                        checked: root.show-note-preview;
+                        clicked => { root.toggle-view-pref("preview"); }
+                    }
+                    PrefsSwitchRow {
+                        label: "Show date";
+                        checked: root.show-note-date;
+                        clicked => { root.toggle-view-pref("date"); }
+                    }
+                    PrefsSwitchRow {
+                        label: "Show tags";
+                        checked: root.show-note-tags;
+                        clicked => { root.toggle-view-pref("tags"); }
+                    }
+                    PrefsSwitchRow {
+                        label: "Show icon";
+                        checked: root.show-note-icon;
+                        clicked => { root.toggle-view-pref("icon"); }
+                    }
+                }
+
+                PopoverDivider {}
+
+                // OTHER
+                Text {
+                    text: "OTHER";
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.7px;
+                }
+
+                VerticalLayout {
+                    spacing: 1px;
+
+                    PrefsSwitchRow {
+                        label: "Show pinned";
+                        checked: root.show-pinned;
+                        clicked => { root.toggle-view-pref("pinned"); }
+                    }
+                    PrefsSwitchRow {
+                        label: "Show protected";
+                        checked: root.show-protected;
+                        clicked => { root.toggle-view-pref("protected"); }
+                    }
+                    PrefsSwitchRow {
+                        label: "Show archived";
+                        checked: root.show-archived;
+                        clicked => { root.toggle-view-pref("archived"); }
+                    }
+                    PrefsSwitchRow {
+                        label: "Show trashed";
+                        checked: root.show-trashed;
+                        clicked => { root.toggle-view-pref("trashed"); }
+                    }
+                }
+
+                PopoverDivider {}
+
+                // NEW NOTE DEFAULTS
+                Text {
+                    text: "NEW NOTE DEFAULTS";
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.7px;
+                }
+
+                Text {
+                    text: "Note type";
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                }
+
+                Rectangle {
+                    height: 30px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.list-bg;
+                    border-width: 1px;
+                    border-color: root.show-default-kind-dd ? Theme.accent : Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 9px;
+                        padding-right: 8px;
+                        spacing: 7px;
+
+                        Rectangle {
+                            width: 14px;
+                            Icon {
+                                source: Icons.kind-icon(root.default-note-kind);
+                                size: 13px;
+                                tint: Theme.accent;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+
+                        Text {
+                            text: Icons.kind-label(root.default-note-kind);
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        Rectangle {
+                            width: 12px;
+                            Icon {
+                                source: Icons.chevron-down;
+                                size: 12px;
+                                tint: Theme.text-muted;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+                    }
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.show-default-title-dd = false;
+                            root.show-default-kind-dd = !root.show-default-kind-dd;
+                        }
+                    }
+                }
+
+                if root.show-default-kind-dd : Rectangle {
+                    border-radius: Theme.radius-md;
+                    background: Theme.list-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    height: dd-kind-col.preferred-height;
+
+                    dd-kind-col := VerticalLayout {
+                        padding: 4px;
+                        spacing: 1px;
+
+                        for k in [
+                            NoteKind.markdown,
+                            NoteKind.plain,
+                            NoteKind.super-doc,
+                            NoteKind.tasks,
+                            NoteKind.code,
+                            NoteKind.authenticator,
+                            NoteKind.spreadsheet
+                        ] : PopoverMenuRow {
+                            icon: Icons.kind-icon(k);
+                            label: Icons.kind-label(k);
+                            checked: root.default-note-kind == k;
+                            clicked => {
+                                root.show-default-kind-dd = false;
+                                root.change-default-note-kind(k);
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Title format";
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                }
+
+                Rectangle {
+                    height: 30px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.list-bg;
+                    border-width: 1px;
+                    border-color: root.show-default-title-dd ? Theme.accent : Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 9px;
+                        padding-right: 8px;
+                        spacing: 7px;
+
+                        Text {
+                            text: root.title-format-label(root.default-title-format);
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+
+                        Rectangle {
+                            width: 12px;
+                            Icon {
+                                source: Icons.chevron-down;
+                                size: 12px;
+                                tint: Theme.text-muted;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+                    }
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.show-default-kind-dd = false;
+                            root.show-default-title-dd = !root.show-default-title-dd;
+                        }
+                    }
+                }
+
+                if root.show-default-title-dd : Rectangle {
+                    border-radius: Theme.radius-md;
+                    background: Theme.list-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    height: dd-title-col.preferred-height;
+
+                    dd-title-col := VerticalLayout {
+                        padding: 4px;
+                        spacing: 1px;
+
+                        for fmt in ["datetime", "date", "iso", "empty"] : PopoverMenuRow {
+                            icon: Icons.edit;
+                            label: root.title-format-label(fmt);
+                            checked: root.default-title-format == fmt;
+                            clicked => {
+                                root.show-default-title-dd = false;
+                                root.change-default-title-format(fmt);
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
+
+        if root.show-history : HistoryModal {
+            revisions: root.revisions;
+            close => { root.show-history = false; }
+            create-snapshot-now => { root.create-snapshot-now(); }
+            restore-revision(id) => { root.restore-revision(id); }
+            restore-as-copy(id) => { root.restore-revision-as-copy(id); }
+        }
+
+        if root.show-settings : SettingsModal {
+            has-active-note: root.has-note;
+            theme-preset: root.theme-preset;
+            include-subtags: root.include-subtags;
+            encryption-enabled: root.encryption-enabled;
+            auto-lock-minutes: root.auto-lock-minutes;
+            auto-backup-schedule: root.auto-backup-schedule;
+            status-feedback: root.settings-feedback;
+
+            close => { root.show-settings = false; }
+            select-theme-preset(p) => { root.select-theme-preset(p); }
+            adjust-font-size(delta) => { root.font-size-adjusted(delta); }
+            toggle-include-subtags => { root.toggle-include-subtags(); }
+            enable-or-change-passcode(pw) => { root.enable-or-change-passcode(pw); }
+            disable-encryption => { root.disable-encryption(); }
+            lock-vault-now => {
+                root.show-settings = false;
+                root.lock-vault-now();
+            }
+            change-auto-lock(mins) => { root.change-auto-lock(mins); }
+            change-backup-schedule(sched) => { root.change-backup-schedule(sched); }
+            export-sn004-plain => { root.export-sn004-plain(); }
+            export-sn004-encrypted => { root.export-sn004-encrypted(); }
+            import-backup-json => { root.import-backup-json(); }
+            import-markdown-files => { root.import-markdown-files(); }
+            export-vault-zip => { root.export-vault-zip(); }
+            export-active-note => { root.export-active-note(); }
+        }
+
+        if root.show-passcode-prompt : PasscodePromptModal {
+            title: root.prompt-title;
+            subtitle: root.prompt-subtitle;
+            action-label: root.prompt-action-label;
+            submitted(pw) => { root.passcode-prompt-submitted(pw); }
+            cancelled => { root.passcode-prompt-cancelled(); }
+        }
+
+        if root.show-confirm : ConfirmModal {
+            title: root.confirm-title;
+            message: root.confirm-message;
+            confirm-label: root.confirm-button-label;
+            confirmed => { root.confirm-accepted(); }
+            cancelled => { root.confirm-cancelled(); }
+        }
+
+        if root.vault-locked : LockScreenOverlay {
+            error-message: root.lock-error-message;
+            unlock-submitted(pw) => { root.unlock-vault(pw); }
+        }
+
+        // Top-z-order custom theme-matched tooltip overlay (unobstructed & never clipped by panes)
+        CustomTooltipOverlay {}
+
+        // Crisp 1px outer window frame border when floating (no TouchArea so input passes through)
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            border-width: root.window-maximized ? 0px : 1px;
+            border-color: Theme.border;
+        }
+    }
+}

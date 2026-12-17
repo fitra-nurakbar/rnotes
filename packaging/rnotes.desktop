@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=rnotes
+GenericName=Notes
+Comment=100% offline, distraction-free native Linux notes inspired by Standard Notes
+Exec=rnotes
+Icon=rnotes
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=notes;markdown;checklist;offline;standard-notes;rust;
+StartupNotify=true
+StartupWMClass=rnotes
